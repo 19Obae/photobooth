@@ -1,0 +1,24 @@
+# Bí mật & môi trường
+.env
+*.env
+!.env.example
+.venv/
+venv/
+
+# Python
+__pycache__/
+*.pyc
+
+# Dữ liệu người dùng
+storage/*
+!storage/.gitkeep
+*.db
+
+# Frontend
+node_modules/
+dist/
+
+# Hệ điều hành / IDE
+.DS_Store
+Thumbs.db
+.vscode/
