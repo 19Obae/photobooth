@@ -123,7 +123,7 @@ export function useCuChi(
             numHands: 1,
             minHandDetectionConfidence: cauHinhRef.current.nguongNhanBietCuChi,
             minHandPresenceConfidence: cauHinhRef.current.nguongNhanBietCuChi,
-            minTrackingConfidence: 0.5,
+            minTrackingConfidence: 0.8, // ĐỔI: trước là 0.5
           });
         let lm: HandLandmarker;
         try {

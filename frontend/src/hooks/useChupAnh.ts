@@ -3,20 +3,20 @@ import { ghepPhotoStrip } from "../gesture/ghepPhotoStrip";
 
 export type KieuChup = 1 | 3 | 4;
 export const DEM_NGUOC_GIAY = 10;
+const SO_LAN_THU_TOI_DA = 3;
+const CHU_KY_KIEM_TRA_MS = 200;
 
 interface Phien {
   dang: boolean;
   kieu: KieuChup;
-  hangDoi: number[];                       // các khung còn phải chụp (chỉ số), phần tử đầu là khung hiện tại
+  hangDoi: number[];
   khung: (HTMLCanvasElement | null)[];
   conLai: number;
   chiSo: number;
+  hanChotMs: number;
+  soLanThu: number;
 }
 
-/**
- * UC01.3, UC01.4, UC01.5, SF01, SF04.
- * Đếm ngược theo thời gian, không phụ thuộc cử chỉ: bỏ tay vẫn tiếp tục đếm và chụp.
- */
 export function useChupAnh(laySnapshot: () => HTMLCanvasElement | null) {
   const laySnapRef = useRef(laySnapshot);
   useEffect(() => {
@@ -30,6 +30,8 @@ export function useChupAnh(laySnapshot: () => HTMLCanvasElement | null) {
     khung: [null],
     conLai: 0,
     chiSo: 0,
+    hanChotMs: 0,
+    soLanThu: 0,
   });
   const idRef = useRef<number | null>(null);
 
@@ -39,15 +41,27 @@ export function useChupAnh(laySnapshot: () => HTMLCanvasElement | null) {
   const [chiSo, setChiSo] = useState(0);
   const [khung, setKhung] = useState<(HTMLCanvasElement | null)[]>([null]);
   const [ketQua, setKetQua] = useState<HTMLCanvasElement | null>(null);
+  const [loi, setLoi] = useState("");
 
-  // Ref -> state để hiển thị. Không đọc ref trong lúc render
-  const capNhat = useCallback(() => {
+  // MỚI: danh sách kết quả cũ trong phiên + ref giữ kết quả hiện tại
+  const [daLuu, setDaLuu] = useState<HTMLCanvasElement[]>([]);
+  const ketQuaRef = useRef<HTMLCanvasElement | null>(null);
+  const datKetQua = useCallback((c: HTMLCanvasElement | null) => {
+    ketQuaRef.current = c;
+    setKetQua(c);
+  }, []);
+
+  const capNhatDem = useCallback(() => {
     const p = phienRef.current;
     setDang(p.dang);
     setConLai(p.conLai);
     setChiSo(p.chiSo);
-    setKhung([...p.khung]);
   }, []);
+
+  const capNhat = useCallback(() => {
+    capNhatDem();
+    setKhung([...phienRef.current.khung]);
+  }, [capNhatDem]);
 
   const dungDem = useCallback(() => {
     if (idRef.current !== null) {
@@ -58,57 +72,89 @@ export function useChupAnh(laySnapshot: () => HTMLCanvasElement | null) {
 
   useEffect(() => () => dungDem(), [dungDem]);
 
+  const huyPhien = useCallback(
+    (lyDo: string) => {
+      dungDem();
+      const p = phienRef.current;
+      p.dang = false;
+      p.hangDoi = [];
+      p.conLai = 0;
+      setLoi(lyDo);
+      capNhat();
+    },
+    [capNhat, dungDem],
+  );
+
   const batDau = useCallback(
     (danhSach: number[], lamMoi: boolean) => {
       const p = phienRef.current;
       if (p.dang || danhSach.length === 0) return;
       if (lamMoi) {
+        // ĐỔI: lưu kết quả cũ (nếu có) trước khi xóa khung để chụp phiên mới
+        const cu = ketQuaRef.current;
+        if (cu) setDaLuu((ds) => [...ds, cu]);
         p.khung = Array.from({ length: p.kieu }, () => null);
-        setKetQua(null);
+        datKetQua(null);
       }
+      setLoi("");
       p.dang = true;
       p.hangDoi = [...danhSach];
       p.chiSo = danhSach[0];
       p.conLai = DEM_NGUOC_GIAY;
+      p.hanChotMs = performance.now() + DEM_NGUOC_GIAY * 1000;
+      p.soLanThu = 0;
 
       const tick = () => {
         const q = phienRef.current;
-        q.conLai -= 1;
-        if (q.conLai > 0) {
-          capNhat();
+        if (!q.dang) return;
+
+        const con = Math.ceil((q.hanChotMs - performance.now()) / 1000);
+        if (con > 0) {
+          if (con !== q.conLai) {
+            q.conLai = con;
+            capNhatDem();
+          }
           return;
         }
-        // Đếm về 0: chụp khung hiện tại
+
         const anh = laySnapRef.current();
         if (!anh) {
-          q.conLai = 1; // chưa có khung hình, thử lại sau 1 giây
-          capNhat();
+          q.soLanThu += 1;
+          if (q.soLanThu >= SO_LAN_THU_TOI_DA) {
+            huyPhien("Mất tín hiệu webcam nên đã hủy lần chụp. Các khung đã chụp được giữ lại, hãy thử lại.");
+            return;
+          }
+          q.hanChotMs = performance.now() + 1000;
+          q.conLai = 1;
+          capNhatDem();
           return;
         }
+        q.soLanThu = 0;
         q.khung[q.chiSo] = anh;
         q.hangDoi.shift();
+
         if (q.hangDoi.length > 0) {
           q.chiSo = q.hangDoi[0];
           q.conLai = DEM_NGUOC_GIAY;
+          q.hanChotMs = performance.now() + DEM_NGUOC_GIAY * 1000;
           capNhat();
           return;
         }
-        // Hết khung: kết thúc phiên và ghép kết quả
+
         q.dang = false;
         dungDem();
         const cacKhung = q.khung.filter((k): k is HTMLCanvasElement => k !== null);
-        setKetQua(q.kieu === 1 ? (cacKhung[0] ?? null) : ghepPhotoStrip(cacKhung));
+        datKetQua(ghepPhotoStrip(cacKhung)); // ĐỔI: ảnh đơn cũng qua ghepPhotoStrip (viền 24 px)
         capNhat();
       };
 
       capNhat();
       dungDem();
-      idRef.current = window.setInterval(tick, 1000);
+      idRef.current = window.setInterval(tick, CHU_KY_KIEM_TRA_MS);
     },
-    [capNhat, dungDem],
+    [capNhat, capNhatDem, datKetQua, dungDem, huyPhien], // ĐỔI: thêm datKetQua
   );
 
-  /** Chụp cả phiên theo kiểu đã chọn (ảnh đơn, 3 hoặc 4 khung) */
   const batChup = useCallback(() => {
     const p = phienRef.current;
     batDau(
@@ -117,7 +163,6 @@ export function useChupAnh(laySnapshot: () => HTMLCanvasElement | null) {
     );
   }, [batDau]);
 
-  /** UC01.5: chụp lại một khung, giữ các khung khác */
   const chupLai = useCallback((i: number) => batDau([i], false), [batDau]);
 
   const setKieu = useCallback(
@@ -127,10 +172,11 @@ export function useChupAnh(laySnapshot: () => HTMLCanvasElement | null) {
       p.kieu = k;
       p.khung = Array.from({ length: k }, () => null);
       setKieuState(k);
-      setKetQua(null);
+      datKetQua(null); // ĐỔI: trước là setKetQua(null)
+      setLoi("");
       capNhat();
     },
-    [capNhat],
+    [capNhat, datKetQua], // ĐỔI: thêm datKetQua
   );
 
   const reset = useCallback(() => {
@@ -141,9 +187,10 @@ export function useChupAnh(laySnapshot: () => HTMLCanvasElement | null) {
     p.conLai = 0;
     p.chiSo = 0;
     p.khung = Array.from({ length: p.kieu }, () => null);
-    setKetQua(null);
+    datKetQua(null); // ĐỔI: trước là setKetQua(null)
+    setLoi("");
     capNhat();
-  }, [capNhat, dungDem]);
+  }, [capNhat, datKetQua, dungDem]); // ĐỔI: thêm datKetQua
 
-  return { kieu, setKieu, dang, conLai, chiSo, khung, ketQua, batChup, chupLai, reset };
+    return { kieu, setKieu, dang, conLai, chiSo, khung, ketQua, daLuu, loi, batChup, chupLai, reset };
 }

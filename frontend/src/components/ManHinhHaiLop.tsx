@@ -15,8 +15,10 @@ import { mucPhongTuChum } from "../gesture/nhanDienCuChi";
 const RONG = 960;
 const CAO = 540;
 const KHUNG_W = Math.round((CAO * 4) / 3); // 720: khung tỉ lệ 4:3
-const MAU_VE = "#ff4fd8";
+const MAU_VE = "#ffffff";
 // Lật gương bằng CSS cho toàn bộ canvas (ảnh + khung xương + nét vẽ cùng lật)
+const ZOOM_MIN = 0.6; // phải khớp MUC_PHONG_MIN trong nhanDienCuChi.ts
+const ZOOM_MAX = 3;
 const LAT_GUONG = true;
 
 type Diem2D = { x: number; y: number };
@@ -102,7 +104,7 @@ export default function ManHinhHaiLop() {
     return c;
   }, [video]);
 
-  const { kieu, setKieu, dang, conLai, chiSo, khung, ketQua, loi, batChup, chupLai, reset } =
+    const { kieu, setKieu, dang, conLai, chiSo, khung, ketQua, daLuu, loi, batChup, chupLai, reset } =
     useChupAnh(laySnapshot);
   // Vòng Konva.Animation nằm trong effect cố định nên đọc trạng thái đếm ngược qua ref
   const dangChupRef = useRef(false);
@@ -129,6 +131,10 @@ export default function ManHinhHaiLop() {
     () => (ketQua ? ketQua.toDataURL("image/jpeg", 0.85) : null),
     [ketQua],
   );
+  const daLuuUrl = useMemo(
+    () => daLuu.map((c) => c.toDataURL("image/jpeg", 0.7)),
+    [daLuu],
+  );
 
   // Vòng vẽ Konva: FPS, zoom, ghi nét
   useEffect(() => {
@@ -153,10 +159,13 @@ export default function ManHinhHaiLop() {
       if (tt.diem && tt.kieu === "ZOOM" && !dangChupRef.current) {
         const dich = mucPhongTuChum(tt.doChum);
         if (Number.isFinite(dich)) {
-          mucPhongRef.current += (dich - mucPhongRef.current) * 0.1;
+          mucPhongRef.current += (dich - mucPhongRef.current) * 0.05; 
+          //// 0.05 = chậm, mượt; 0.2 = nhanh; 1 = tức thì
         }
       }
       if (!Number.isFinite(mucPhongRef.current)) mucPhongRef.current = 1;
+            mucPhongRef.current = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, mucPhongRef.current)); 
+            // chặn zoom ngoài khoảng cho phép
       imgRef.current?.scale({ x: mucPhongRef.current, y: mucPhongRef.current });
 
       if (tt.diem && tt.kieu === "VE") {
@@ -235,12 +244,14 @@ export default function ManHinhHaiLop() {
     netHienTaiRef.current = null;
   };
 
-  const taiVe = () => {
-    if (!ketQua) return;
+    const taiVeCanvas = (c: HTMLCanvasElement) => {
     const a = document.createElement("a");
-    a.href = ketQua.toDataURL("image/png");
+    a.href = c.toDataURL("image/png");
     a.download = `photobooth-${Date.now()}.png`;
     a.click();
+  };
+  const taiVe = () => {
+    if (ketQua) taiVeCanvas(ketQua);
   };
 
   const sanSang = trangThai === "SAN_SANG";
@@ -487,6 +498,15 @@ export default function ManHinhHaiLop() {
                        <button onClick={datLai} disabled={dang}>
               Xóa & đặt lại
             </button>
+                        <button
+              onClick={() => {
+                mucPhongRef.current = 1;
+                setMucPhongHienThi(1);
+              }}
+              disabled={dang}
+            >
+              Zoom 1x
+            </button>
           </div>
 
           {loi && (
@@ -516,6 +536,25 @@ export default function ManHinhHaiLop() {
             <div style={{ display: "flex", gap: 12, alignItems: "flex-start" }}>
               <img src={ketQuaUrl} alt="Kết quả" style={{ height: 360, border: "1px solid #444" }} />
               <button onClick={taiVe}>Tải ảnh về</button>
+            </div>
+          )}
+                              {daLuuUrl.length > 0 && (
+            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+              <div style={{ color: "#fff", font: "14px sans-serif" }}>
+                Đã chụp trước đó ({daLuuUrl.length})
+              </div>
+              <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
+                {daLuuUrl.map((url, i) => (
+                  <div key={i} style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                    <img
+                      src={url}
+                      alt={`Kết quả cũ ${i + 1}`}
+                      style={{ height: 120, border: "1px solid #444" }}
+                    />
+                    <button onClick={() => taiVeCanvas(daLuu[i])}>Tải về</button>
+                  </div>
+                ))}
+              </div>
             </div>
           )}
         </div>

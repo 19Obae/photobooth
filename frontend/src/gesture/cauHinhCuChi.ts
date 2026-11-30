@@ -11,7 +11,7 @@ export const CAU_HINH_MAC_DINH: CauHinhCuChi = {
   doNhayChumNgon: 0.35,
   thoiGianDemNguocGiay: 3,
   kieuCuChiChup: "V_SIGN",
-  thoiGianGiuOnDinhMs: 700,
+  thoiGianGiuOnDinhMs: 1000,
   khoangNghiGiuaHaiLanChupMs: 3000,
-  nguongNhanBietCuChi: 0.6,
+  nguongNhanBietCuChi: 0.85,
 };
