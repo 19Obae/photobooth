@@ -247,7 +247,15 @@ export default function ManHinhHaiLop() {
 
   return (
     <div style={{ width: RONG }}>
-      <div style={{ position: "relative", width: RONG, height: CAO, background: "#111" }}>
+            <div
+        style={{
+          position: "relative",
+          width: RONG,
+          height: CAO,
+          background: "#111",
+          overflow: "hidden", // cắt nền mờ tràn ra ngoài, tránh chặn chuột ở bảng nút bên dưới
+        }}
+      >
         {/* Nền mờ: hiện ra khi phóng nhỏ */}
         {sanSang && (
           <video
@@ -452,7 +460,16 @@ export default function ManHinhHaiLop() {
 
       {/* Bảng điều khiển: kiểu chụp, nút, khung đã chụp, kết quả */}
       {sanSang && (
-        <div style={{ marginTop: 12, display: "flex", flexDirection: "column", gap: 12 }}>
+                <div
+          style={{
+            marginTop: 12,
+            display: "flex",
+            flexDirection: "column",
+            gap: 12,
+            position: "relative",
+            zIndex: 5, // luôn nằm trên mọi lớp absolute của khung canvas
+          }}
+        >
           <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
             {KIEU_OPTIONS.map((o) => (
               <button
