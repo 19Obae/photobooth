@@ -78,15 +78,17 @@ export default function ManHinhHaiLop() {
   const [fps, setFps] = useState(0);
   const [mucPhongHienThi, setMucPhongHienThi] = useState(1);
 
-  // Ảnh chụp lấy từ đúng hình đang hiển thị: có phóng, có lật, không có nét vẽ hay khung xương
-  const laySnapshot = useCallback((): HTMLCanvasElement | null => {
-    if (!video || video.readyState < 2) return null;
+    const laySnapshot = useCallback((): HTMLCanvasElement | null => {
+    if (!video || video.readyState < 2 || video.videoWidth === 0) return null;
     const c = document.createElement("canvas");
     c.width = KHUNG_W;
     c.height = CAO;
     const ctx = c.getContext("2d");
     if (!ctx) return null;
-    const s = mucPhongRef.current;
+    // Nền đặc để phóng < 1x không bị trong suốt
+    ctx.fillStyle = "#111";
+    ctx.fillRect(0, 0, KHUNG_W, CAO);
+    const s = Number.isFinite(mucPhongRef.current) ? mucPhongRef.current : 1;
     // Thứ tự biến đổi ngược với thứ tự hiển thị: zoom quanh tâm -> lật -> cắt 4:3
     ctx.translate(-(RONG - KHUNG_W) / 2, 0);
     if (LAT_GUONG) {
@@ -100,19 +102,13 @@ export default function ManHinhHaiLop() {
     return c;
   }, [video]);
 
-  const {
-    kieu,
-    setKieu,
-    dang,
-    conLai,
-    chiSo,
-    khung,
-    ketQua,
-    batChup,
-    chupLai,
-    reset,
-  } = useChupAnh(laySnapshot);
-
+  const { kieu, setKieu, dang, conLai, chiSo, khung, ketQua, loi, batChup, chupLai, reset } =
+    useChupAnh(laySnapshot);
+  // Vòng Konva.Animation nằm trong effect cố định nên đọc trạng thái đếm ngược qua ref
+  const dangChupRef = useRef(false);
+  useEffect(() => {
+    dangChupRef.current = dang;
+  }, [dang]);
   // ST1 phát lệnh chụp (V-sign) hoặc nút bấm đều bắt đầu một phiên chụp
   const phatLenhChup = useCallback(() => batChup(), [batChup]);
   const { trangThaiAI, trangThaiST1, kieuCuChi, thongBao, thongTinRef, coTay, fpsAI } =
@@ -153,7 +149,8 @@ export default function ManHinhHaiLop() {
 
       const tt = thongTinRef.current;
 
-      if (tt.diem && tt.kieu === "ZOOM") {
+           // Khóa zoom khi đang đếm ngược để ảnh chụp không bị phóng/thu bất ngờ
+      if (tt.diem && tt.kieu === "ZOOM" && !dangChupRef.current) {
         const dich = mucPhongTuChum(tt.doChum);
         if (Number.isFinite(dich)) {
           mucPhongRef.current += (dich - mucPhongRef.current) * 0.1;
@@ -470,10 +467,16 @@ export default function ManHinhHaiLop() {
             <button onClick={batChup} disabled={dang}>
               Chụp (nút)
             </button>
-            <button onClick={datLai} disabled={dang}>
+                       <button onClick={datLai} disabled={dang}>
               Xóa & đặt lại
             </button>
           </div>
+
+          {loi && (
+            <p role="alert" style={{ color: "#f66", margin: 0 }}>
+              {loi}
+            </p>
+          )}
 
           {khung.some((k) => k !== null) && (
             <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
