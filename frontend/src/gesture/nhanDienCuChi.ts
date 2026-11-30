@@ -1,5 +1,5 @@
 import type { NormalizedLandmark } from "@mediapipe/tasks-vision";
-import type { CauHinhCuChi } from "./cauHinhCuChi";
+
 
 export type KieuCuChi = "CHUP" | "ZOOM" | "VE" | "KHONG";
 type Diem = NormalizedLandmark;
@@ -13,7 +13,18 @@ const UT_PIP = 18, UT_DAU = 20;
 
 const HE_SO_DUOI = 1.1;        // đầu ngón xa cổ tay hơn khớp PIP 10% => ngón duỗi
 const NGUONG_GIAN_NGON = 0.3;  // khoảng cách đầu trỏ-giữa / lòng bàn tay tối thiểu của V-sign
-const TAM_VUON_TOI_THIEU = 1.0; // chống nhầm nắm tay thành chụm (đầu trỏ phải xa cổ tay)
+
+// Ngưỡng độ chụm (tùy chỉnh khi thử thật)
+export const CHUM_TOAN_MAX = 0.35; // chụm hết: phóng to nhất
+export const MO_TOAN_MIN = 0.9;    // mở hết: phóng nhỏ nhất
+export const MUC_PHONG_MIN = 0.6;
+export const MUC_PHONG_MAX = 3;
+
+/** Ánh xạ độ chụm sang mức phóng: chụm càng sâu càng to, mở càng rộng càng nhỏ */
+export function mucPhongTuChum(doChum: number): number {
+  const t = Math.min(1, Math.max(0, (MO_TOAN_MIN - doChum) / (MO_TOAN_MIN - CHUM_TOAN_MAX)));
+  return MUC_PHONG_MIN + t * (MUC_PHONG_MAX - MUC_PHONG_MIN);
+}
 
 // x chuẩn hóa theo chiều rộng, y theo chiều cao => nhân tyLe (rộng/cao) để khoảng cách không méo
 const kc = (a: Diem, b: Diem, tyLe: number) => Math.hypot((a.x - b.x) * tyLe, a.y - b.y);
@@ -45,12 +56,16 @@ export function laNgonTroGio(p: Diem[], tyLe: number): boolean {
   );
 }
 
-export function phanLoaiCuChi(p: Diem[], tyLe: number, cfg: CauHinhCuChi): KieuCuChi {
+// Độ chụm toàn bàn: khoảng cách trung bình từ đầu 4 ngón (trỏ, giữa, áp út, út) đến đầu ngón cái,
+// chia cho kích thước bàn tay. Chụm lại => nhỏ, mở ra => lớn.
+export function tinhDoChumToanBan(p: Diem[], tyLe: number): number {
+  const cacNgon = [8, 12, 16, 20];
+  const tb = cacNgon.reduce((s, i) => s + kc(p[i], p[4], tyLe), 0) / cacNgon.length;
+  return tb / tamBan(p, tyLe);
+}
+
+export function phanLoaiCuChi(p: Diem[], tyLe: number): KieuCuChi {
   if (laVSign(p, tyLe)) return "CHUP";
-  const chum =
-    tinhKhoangCachChumNgon(p, tyLe) < cfg.doNhayChumNgon &&
-    kc(p[TRO_DAU], p[CO_TAY], tyLe) / tamBan(p, tyLe) > TAM_VUON_TOI_THIEU;
-  if (chum) return "ZOOM";
   if (laNgonTroGio(p, tyLe)) return "VE";
-  return "KHONG";
+  return "ZOOM"; // mọi tư thế còn lại của một tay: zoom theo độ chụm
 }
