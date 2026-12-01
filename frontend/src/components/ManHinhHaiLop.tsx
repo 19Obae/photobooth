@@ -7,6 +7,10 @@ import { Image as KImage, Layer, Shape, Stage } from "react-konva";
 import { useWebcam, type TrangThaiWebcam } from "../hooks/useWebcam";
 import { useCuChi } from "../hooks/useCuChi";
 import { useChupAnh, type KieuChup } from "../hooks/useChupAnh";
+import { useChinhSua } from "../hooks/useChinhSua";
+import CanvasAnh from "./CanvasAnh";
+import { NHAN_BO_LOC, MAU_MAC_DINH, type BuocMau, type KieuBoLoc } from "../chinhsua/chinhSuaAnh";
+
 import { useKiemTraAnhSang } from "../hooks/useKiemTraAnhSang";
 import type { TrangThaiST1 } from "../gesture/mayTrangThaiST1";
 import type { KieuCuChi } from "../gesture/nhanDienCuChi";
@@ -104,8 +108,29 @@ export default function ManHinhHaiLop() {
     return c;
   }, [video]);
 
-    const { kieu, setKieu, dang, conLai, chiSo, khung, ketQua, daLuu, loi, batChup, chupLai, reset } =
-    useChupAnh(laySnapshot);
+  // Lưu bản ĐÃ CHỈNH vào "Đã chụp trước đó" khi bắt đầu phiên chụp mới
+  const anhDaChinhRef = useRef<HTMLCanvasElement | null>(null);
+  const layAnhDaChinh = useCallback(() => anhDaChinhRef.current, []);
+
+  const { kieu, setKieu, dang, conLai, chiSo, khung, ketQua, daLuu, loi, batChup, chupLai, reset } =
+    useChupAnh(laySnapshot, layAnhDaChinh);
+
+  const {
+    anhHienTai,
+    anhXemTruoc,
+    buocCho,
+    capNhatXemTruoc,
+    huyXemTruoc,
+    xacNhan,
+    hoanTac,
+    lamLai,
+    coTheHoanTac,
+    coTheLamLai,
+  } = useChinhSua(ketQua);
+
+  useEffect(() => {
+    anhDaChinhRef.current = anhHienTai;
+  }, [anhHienTai]);
   // Vòng Konva.Animation nằm trong effect cố định nên đọc trạng thái đếm ngược qua ref
   const dangChupRef = useRef(false);
   useEffect(() => {
@@ -126,10 +151,6 @@ export default function ManHinhHaiLop() {
   const thumbs = useMemo(
     () => khung.map((k) => (k ? k.toDataURL("image/jpeg", 0.7) : null)),
     [khung],
-  );
-  const ketQuaUrl = useMemo(
-    () => (ketQua ? ketQua.toDataURL("image/jpeg", 0.85) : null),
-    [ketQua],
   );
   const daLuuUrl = useMemo(
     () => daLuu.map((c) => c.toDataURL("image/jpeg", 0.7)),
@@ -251,8 +272,28 @@ export default function ManHinhHaiLop() {
     a.click();
   };
   const taiVe = () => {
-    if (ketQua) taiVeCanvas(ketQua);
+    if (anhHienTai) taiVeCanvas(anhHienTai);
   };
+
+  const dangXem = buocCho !== null;
+  const mau = buocCho?.loai === "MAU" ? buocCho : null;
+  const dangXoay = buocCho?.loai === "XOAY";
+
+  const xoay = (delta: number) =>
+    capNhatXemTruoc((truoc) =>
+      truoc && truoc.loai === "XOAY"
+        ? { loai: "XOAY", goc: truoc.goc + delta }
+        : { loai: "XOAY", goc: delta },
+    );
+  const moChinhMau = () => capNhatXemTruoc(() => ({ loai: "MAU", ...MAU_MAC_DINH }));
+  const datMau = (p: Partial<Omit<BuocMau, "loai">>) =>
+    capNhatXemTruoc(
+      (truoc) =>
+        truoc && truoc.loai === "MAU"
+          ? { ...truoc, ...p }
+          : { loai: "MAU", ...MAU_MAC_DINH, ...p },
+      Object.keys(p)[0], // kéo liên tiếp cùng một thanh trượt = một thao tác Hoàn tác
+    );
 
   const sanSang = trangThai === "SAN_SANG";
 
@@ -532,10 +573,101 @@ export default function ManHinhHaiLop() {
             </div>
           )}
 
-          {ketQuaUrl && (
-            <div style={{ display: "flex", gap: 12, alignItems: "flex-start" }}>
-              <img src={ketQuaUrl} alt="Kết quả" style={{ height: 360, border: "1px solid #444" }} />
-              <button onClick={taiVe}>Tải ảnh về</button>
+          {ketQua && !dang && (
+            <div style={{ display: "flex", gap: 16, alignItems: "flex-start", flexWrap: "wrap" }}>
+              <CanvasAnh anh={anhXemTruoc ?? anhHienTai} maxW={480} maxH={520} />
+
+              <div
+                style={{
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: 8,
+                  minWidth: 260,
+                  position: "sticky", // luôn nằm trong tầm nhìn khi cuộn qua dải ảnh cao
+                  top: 8,
+                  alignSelf: "flex-start",
+                }}
+              >
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                  <button onClick={hoanTac} disabled={!coTheHoanTac}>
+                    Hoàn tác
+                  </button>
+                  <button onClick={lamLai} disabled={!coTheLamLai || dangXem}>
+                    Làm lại
+                  </button>
+                  <button onClick={taiVe} disabled={dangXem}>
+                    Tải ảnh về
+                  </button>
+                </div>
+
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                  <button onClick={() => xoay(-90)} disabled={mau !== null}>
+                    Xoay trái 90°
+                  </button>
+                  <button onClick={() => xoay(90)} disabled={mau !== null}>
+                    Xoay phải 90°
+                  </button>
+                  <button onClick={moChinhMau} disabled={dangXoay || mau !== null}>
+                    Chỉnh màu
+                  </button>
+                </div>
+
+                {mau && (
+                  <div style={{ display: "flex", flexDirection: "column", gap: 6, color: "#fff", font: "13px sans-serif" }}>
+                    <label>
+                      Độ sáng {mau.sang}%
+                      <input
+                        type="range"
+                        min={50}
+                        max={150}
+                        value={mau.sang}
+                        onChange={(e) => datMau({ sang: Number(e.target.value) })}
+                        style={{ width: "100%" }}
+                      />
+                    </label>
+                    <label>
+                      Tương phản {mau.tuongPhan}%
+                      <input
+                        type="range"
+                        min={50}
+                        max={150}
+                        value={mau.tuongPhan}
+                        onChange={(e) => datMau({ tuongPhan: Number(e.target.value) })}
+                        style={{ width: "100%" }}
+                      />
+                    </label>
+                    <label>
+                      Bão hòa {mau.baoHoa}%
+                      <input
+                        type="range"
+                        min={0}
+                        max={200}
+                        value={mau.baoHoa}
+                        onChange={(e) => datMau({ baoHoa: Number(e.target.value) })}
+                        style={{ width: "100%" }}
+                      />
+                    </label>
+                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                      {(Object.keys(NHAN_BO_LOC) as KieuBoLoc[]).map((k) => (
+                        <button
+                          key={k}
+                          onClick={() => datMau({ boLoc: k })}
+                          style={{ fontWeight: mau.boLoc === k ? 700 : 400 }}
+                        >
+                          {NHAN_BO_LOC[k]}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {dangXem && (
+                  <div style={{ display: "flex", gap: 8 }}>
+                    <button onClick={xacNhan}>Xác nhận</button>
+                    <button onClick={huyXemTruoc}>Hủy</button>
+                  </div>
+                )}
+              </div>
             </div>
           )}
                               {daLuuUrl.length > 0 && (

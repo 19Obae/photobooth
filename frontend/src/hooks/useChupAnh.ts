@@ -17,10 +17,19 @@ interface Phien {
   soLanThu: number;
 }
 
-export function useChupAnh(laySnapshot: () => HTMLCanvasElement | null) {
+export function useChupAnh(
+  laySnapshot: () => HTMLCanvasElement | null,
+  layKetQuaDaChinh?: () => HTMLCanvasElement | null, // F4a: lấy ảnh đã chỉnh sửa để lưu vào daLuu
+) {
   const laySnapRef = useRef(laySnapshot);
   useEffect(() => {
     laySnapRef.current = laySnapshot;
+  });
+
+  // F4a: khởi tạo rỗng rồi gán trong effect (tránh lỗi "sửa giá trị truyền vào hook" của React Compiler)
+  const layCuRef = useRef<(() => HTMLCanvasElement | null) | undefined>(undefined);
+  useEffect(() => {
+    layCuRef.current = layKetQuaDaChinh;
   });
 
   const phienRef = useRef<Phien>({
@@ -43,7 +52,6 @@ export function useChupAnh(laySnapshot: () => HTMLCanvasElement | null) {
   const [ketQua, setKetQua] = useState<HTMLCanvasElement | null>(null);
   const [loi, setLoi] = useState("");
 
-  // MỚI: danh sách kết quả cũ trong phiên + ref giữ kết quả hiện tại
   const [daLuu, setDaLuu] = useState<HTMLCanvasElement[]>([]);
   const ketQuaRef = useRef<HTMLCanvasElement | null>(null);
   const datKetQua = useCallback((c: HTMLCanvasElement | null) => {
@@ -90,8 +98,8 @@ export function useChupAnh(laySnapshot: () => HTMLCanvasElement | null) {
       const p = phienRef.current;
       if (p.dang || danhSach.length === 0) return;
       if (lamMoi) {
-        // ĐỔI: lưu kết quả cũ (nếu có) trước khi xóa khung để chụp phiên mới
-        const cu = ketQuaRef.current;
+        // F4a: lưu bản ĐÃ CHỈNH (nếu có) thay vì ảnh gốc
+        const cu = ketQuaRef.current ? (layCuRef.current?.() ?? ketQuaRef.current) : null;
         if (cu) setDaLuu((ds) => [...ds, cu]);
         p.khung = Array.from({ length: p.kieu }, () => null);
         datKetQua(null);
@@ -144,7 +152,7 @@ export function useChupAnh(laySnapshot: () => HTMLCanvasElement | null) {
         q.dang = false;
         dungDem();
         const cacKhung = q.khung.filter((k): k is HTMLCanvasElement => k !== null);
-        datKetQua(ghepPhotoStrip(cacKhung)); // ĐỔI: ảnh đơn cũng qua ghepPhotoStrip (viền 24 px)
+        datKetQua(ghepPhotoStrip(cacKhung));
         capNhat();
       };
 
@@ -152,7 +160,7 @@ export function useChupAnh(laySnapshot: () => HTMLCanvasElement | null) {
       dungDem();
       idRef.current = window.setInterval(tick, CHU_KY_KIEM_TRA_MS);
     },
-    [capNhat, capNhatDem, datKetQua, dungDem, huyPhien], // ĐỔI: thêm datKetQua
+    [capNhat, capNhatDem, datKetQua, dungDem, huyPhien],
   );
 
   const batChup = useCallback(() => {
@@ -172,11 +180,11 @@ export function useChupAnh(laySnapshot: () => HTMLCanvasElement | null) {
       p.kieu = k;
       p.khung = Array.from({ length: k }, () => null);
       setKieuState(k);
-      datKetQua(null); // ĐỔI: trước là setKetQua(null)
+      datKetQua(null);
       setLoi("");
       capNhat();
     },
-    [capNhat, datKetQua], // ĐỔI: thêm datKetQua
+    [capNhat, datKetQua],
   );
 
   const reset = useCallback(() => {
@@ -187,10 +195,10 @@ export function useChupAnh(laySnapshot: () => HTMLCanvasElement | null) {
     p.conLai = 0;
     p.chiSo = 0;
     p.khung = Array.from({ length: p.kieu }, () => null);
-    datKetQua(null); // ĐỔI: trước là setKetQua(null)
+    datKetQua(null);
     setLoi("");
     capNhat();
-  }, [capNhat, datKetQua, dungDem]); // ĐỔI: thêm datKetQua
+  }, [capNhat, datKetQua, dungDem]);
 
-    return { kieu, setKieu, dang, conLai, chiSo, khung, ketQua, daLuu, loi, batChup, chupLai, reset };
+  return { kieu, setKieu, dang, conLai, chiSo, khung, ketQua, daLuu, loi, batChup, chupLai, reset };
 }

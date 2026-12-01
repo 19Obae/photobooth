@@ -17,8 +17,8 @@ const NGUONG_GIAN_NGON = 0.3;  // khoảng cách đầu trỏ-giữa / lòng bà
 // Ngưỡng độ chụm (tùy chỉnh khi thử thật)
 export const CHUM_TOAN_MAX = 0.35; // chụm hết: phóng to nhất
 export const MO_TOAN_MIN = 0.9;    // mở hết: phóng nhỏ nhất
-export const MUC_PHONG_MIN = 0.2;
-export const MUC_PHONG_MAX = 1.5;
+export const MUC_PHONG_MIN = 0.6;
+export const MUC_PHONG_MAX = 3;
 
 /** Ánh xạ độ chụm sang mức phóng: chụm càng sâu càng to, mở càng rộng càng nhỏ */
 export function mucPhongTuChum(doChum: number): number {
