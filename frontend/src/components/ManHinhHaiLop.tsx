@@ -8,8 +8,22 @@ import { useWebcam, type TrangThaiWebcam } from "../hooks/useWebcam";
 import { useCuChi } from "../hooks/useCuChi";
 import { useChupAnh, type KieuChup } from "../hooks/useChupAnh";
 import { useChinhSua } from "../hooks/useChinhSua";
-import CanvasAnh from "./CanvasAnh";
-import { NHAN_BO_LOC, MAU_MAC_DINH, type BuocMau, type KieuBoLoc } from "../chinhsua/chinhSuaAnh";
+import CanvasTuongTac from "./CanvasTuongTac";
+import {
+  NHAN_BO_LOC,
+  MAU_MAC_DINH,
+  MAU_BUT,
+  DO_DAY_BUT,
+  STICKER_EMOJI,
+  laNetKhepKin,
+  khungTheoTiLe,
+  type BuocMau,
+  type BuocSticker,
+  type Diem,
+  type KhungCat,
+  type KieuBoLoc,
+  type NetVe,
+} from "../chinhsua/chinhSuaAnh";
 
 import { useKiemTraAnhSang } from "../hooks/useKiemTraAnhSang";
 import type { TrangThaiST1 } from "../gesture/mayTrangThaiST1";
@@ -22,6 +36,14 @@ const KHUNG_W = Math.round((CAO * 4) / 3); // 720: khung tỉ lệ 4:3
 const MAU_VE = "#ffffff";
 // Lật gương bằng CSS cho toàn bộ canvas (ảnh + khung xương + nét vẽ cùng lật)
 const ZOOM_MIN = 0.6; // phải khớp MUC_PHONG_MIN trong nhanDienCuChi.ts
+const ZOOM_ANH_MAX = 4;
+const NET_RONG: Diem[] = [];
+const TI_LE_CAT: { nhan: string; v: number | null }[] = [
+  { nhan: "Tự do", v: null },
+  { nhan: "1:1", v: 1 },
+  { nhan: "4:3", v: 4 / 3 },
+  { nhan: "3:4", v: 3 / 4 },
+];
 const ZOOM_MAX = 3;
 const LAT_GUONG = true;
 
@@ -136,6 +158,10 @@ export default function ManHinhHaiLop() {
   useEffect(() => {
     dangChupRef.current = dang;
   }, [dang]);
+  const dangSuaAnhRef = useRef(false);
+  useEffect(() => {
+    dangSuaAnhRef.current = ketQua !== null && !dang;
+  }, [ketQua, dang]);
   // ST1 phát lệnh chụp (V-sign) hoặc nút bấm đều bắt đầu một phiên chụp
   const phatLenhChup = useCallback(() => batChup(), [batChup]);
   const { trangThaiAI, trangThaiST1, kieuCuChi, thongBao, thongTinRef, coTay, fpsAI } =
@@ -153,7 +179,7 @@ export default function ManHinhHaiLop() {
     [khung],
   );
   const daLuuUrl = useMemo(
-    () => daLuu.map((c) => c.toDataURL("image/jpeg", 0.7)),
+    () => daLuu.map((c) => c.toDataURL("image/png")),
     [daLuu],
   );
 
@@ -177,8 +203,8 @@ export default function ManHinhHaiLop() {
       const tt = thongTinRef.current;
 
            // Khóa zoom khi đang đếm ngược để ảnh chụp không bị phóng/thu bất ngờ
-      if (tt.diem && tt.kieu === "ZOOM" && !dangChupRef.current) {
-        const dich = mucPhongTuChum(tt.doChum);
+      if (tt.diem && tt.kieu === "ZOOM" && !dangChupRef.current && !dangSuaAnhRef.current) {
+      const dich = mucPhongTuChum(tt.doChum);
         if (Number.isFinite(dich)) {
           mucPhongRef.current += (dich - mucPhongRef.current) * 0.05; 
           //// 0.05 = chậm, mượt; 0.2 = nhanh; 1 = tức thì
@@ -294,6 +320,211 @@ export default function ManHinhHaiLop() {
           : { loai: "MAU", ...MAU_MAC_DINH, ...p },
       Object.keys(p)[0], // kéo liên tiếp cùng một thanh trượt = một thao tác Hoàn tác
     );
+
+  // ---- F4b: cắt chữ nhật và vùng cắt từ nét vẽ khép kín ----
+  const [tiLeCat, setTiLeCat] = useState<number | null>(null);
+  const [khungNen, setKhungNen] = useState<KhungCat | null>(null); // khung gốc để các nút tỉ lệ không cộng dồn
+  const [veVungGoc, setVeVungGoc] = useState<HTMLCanvasElement | null>(null);
+  const [netLuu, setNetLuu] = useState<{ anh: HTMLCanvasElement | null; diem: Diem[]; xong: boolean }>({
+    anh: null,
+    diem: NET_RONG,
+    xong: false,
+  });
+
+  // ---- F4c: bút vẽ, sticker, phóng to ảnh ----
+  const [butGoc, setButGoc] = useState<HTMLCanvasElement | null>(null); // ketQua lúc bật bút
+  const [mauBut, setMauBut] = useState(MAU_BUT[0]);
+  const [dayBut, setDayBut] = useState(1);
+  const [stickerGoc, setStickerGoc] = useState<HTMLCanvasElement | null>(null);
+  const [zoomLuu, setZoomLuu] = useState<{ anh: HTMLCanvasElement | null; v: number }>({ anh: null, v: 1 });
+
+  const khungCat: KhungCat | null = buocCho?.loai === "CAT" ? buocCho : null;
+  const stickerHienTai: BuocSticker | null = buocCho?.loai === "STICKER" ? buocCho : null;
+  const dangCat = khungCat !== null;
+  const dangXemVung = buocCho?.loai === "VUNG";
+  const dangVeVung = veVungGoc !== null && veVungGoc === ketQua; // ảnh mới thì tự thoát chế độ
+  const dangBut = butGoc !== null && butGoc === ketQua;
+  const dangMoSticker = stickerGoc !== null && stickerGoc === ketQua;
+  const net = netLuu.anh === anhHienTai ? netLuu.diem : NET_RONG; // ảnh đổi (Hoàn tác...) thì nét cũ không còn đúng
+  const veXong = netLuu.anh === anhHienTai && netLuu.xong;
+  const khepKin = useMemo(() => laNetKhepKin(net, anhHienTai), [net, anhHienTai]);
+  const dangBanKhac = dangCat || dangXemVung || dangVeVung || dangBut || dangMoSticker;
+  const hienGoc = dangCat || (dangVeVung && !dangXemVung); // cắt/vẽ: hiện ảnh chưa cắt để thao tác
+  const anhHienThi = hienGoc ? anhHienTai : (anhXemTruoc ?? anhHienTai);
+  const canhNho = anhHienTai ? Math.min(anhHienTai.width, anhHienTai.height) : 1;
+  const dayPx = DO_DAY_BUT[dayBut].tyLe * canhNho;
+  const zoomAnh = zoomLuu.anh === ketQua ? zoomLuu.v : 1;
+
+  // -- Cắt chữ nhật --
+  const moCat = () => {
+    if (!anhHienTai) return;
+    const dayDu: KhungCat = { x: 0, y: 0, w: anhHienTai.width, h: anhHienTai.height };
+    setTiLeCat(null);
+    setKhungNen(dayDu);
+    capNhatXemTruoc(() => ({ loai: "CAT", ...dayDu }), "cat");
+  };
+  const doiKhungCat = (k: KhungCat) => {
+    setKhungNen(k); // khung người dùng tự kéo trở thành gốc mới cho các nút tỉ lệ
+    capNhatXemTruoc(() => ({ loai: "CAT", ...k }), "cat");
+  };
+  const chonTiLe = (t: number | null) => {
+    setTiLeCat(t);
+    const nen = khungNen ?? khungCat;
+    if (!khungCat || !nen) return;
+    const k = t === null ? nen : khungTheoTiLe(nen, t); // luôn tính từ khung gốc, không từ khung đã thu nhỏ
+    capNhatXemTruoc(() => ({ loai: "CAT", ...k }), "cat-tile");
+  };
+
+  // -- Vùng cắt từ nét vẽ khép kín --
+  const batVeVung = () => {
+    if (!ketQua) return;
+    setVeVungGoc(ketQua);
+    setNetLuu({ anh: anhHienTai, diem: NET_RONG, xong: false });
+  };
+  const xoaNet = () => setNetLuu({ anh: anhHienTai, diem: NET_RONG, xong: false });
+  const thoatVeVung = () => {
+    setVeVungGoc(null);
+    xoaNet();
+  };
+  const taoVungCat = () => {
+    if (!khepKin) return;
+    capNhatXemTruoc(() => ({ loai: "VUNG", diem: net }));
+  };
+
+  // -- Bút vẽ: mỗi lần thả chuột hoặc hạ ngón trỏ là một nét, xác nhận cả lượt là một bước --
+  const themNetBut = (diem: Diem[]) => {
+    if (!anhHienTai || diem.length < 2) return;
+    const nv: NetVe = { mau: mauBut, day: Math.max(1, dayPx), diem };
+    capNhatXemTruoc((truoc) =>
+      truoc && truoc.loai === "VE" ? { ...truoc, net: [...truoc.net, nv] } : { loai: "VE", net: [nv] },
+    );
+  };
+  const batBut = () => {
+    setButGoc(ketQua);
+    xoaNet();
+  };
+  const thoatBut = () => {
+    setButGoc(null);
+    xoaNet();
+    huyXemTruoc();
+  };
+
+  // Chuột (và cử chỉ, bên dưới) cùng đi qua một hàm: đang vẽ bút thì nét xong được thêm vào bước xem trước
+  const doiNet = (diem: Diem[], xong: boolean) => {
+    if (dangBut) {
+      if (xong) {
+        themNetBut(diem);
+        setNetLuu({ anh: anhHienTai, diem: NET_RONG, xong: false });
+      } else {
+        setNetLuu({ anh: anhHienTai, diem, xong: false });
+      }
+      return;
+    }
+    setNetLuu({ anh: anhHienTai, diem, xong });
+  };
+
+  // -- Sticker --
+  const taoSticker = (noiDung: string): BuocSticker => {
+    const w = anhHienTai?.width ?? 1;
+    const h = anhHienTai?.height ?? 1;
+    return { loai: "STICKER", noiDung, x: w / 2, y: h / 2, coChu: Math.min(w, h) * 0.2, goc: 0 };
+  };
+  const moSticker = () => setStickerGoc(ketQua);
+  const thoatSticker = () => {
+    setStickerGoc(null);
+    huyXemTruoc();
+  };
+  const chonSticker = (e: string) =>
+    capNhatXemTruoc(
+      (truoc) => (truoc && truoc.loai === "STICKER" ? { ...truoc, noiDung: e } : taoSticker(e)),
+      "sticker-chon",
+    );
+  const doiSticker = (s: BuocSticker) => capNhatXemTruoc(() => s, "sticker");
+  const suaSticker = (p: Partial<Omit<BuocSticker, "loai">>, khoa: string) =>
+    capNhatXemTruoc(
+      (truoc) => (truoc && truoc.loai === "STICKER" ? { ...truoc, ...p } : { ...taoSticker("⭐"), ...p }),
+      khoa,
+    );
+
+  // -- Phóng to/thu nhỏ vùng xem (UC03.1), không ghi vào Hoàn tác --
+  const datZoom = (v: number) =>
+    setZoomLuu({ anh: ketQua, v: Math.min(ZOOM_ANH_MAX, Math.max(1, Math.round(v * 100) / 100)) });
+
+  const xacNhanVaDon = () => {
+    const laVung = buocCho?.loai === "VUNG";
+    xacNhan();
+    if (laVung) thoatVeVung(); // ảnh đã đổi nên nét cũ hết dùng được
+  };
+
+  // -- Vẽ bằng ngón trỏ trên ảnh kết quả: toàn khung webcam tương ứng toàn ảnh --
+  const butRef = useRef<{ doiNet: (d: Diem[], x: boolean) => void; w: number; h: number }>({
+    doiNet: () => {},
+    w: 1,
+    h: 1,
+  });
+  useEffect(() => {
+    butRef.current = { doiNet, w: anhHienTai?.width ?? 1, h: anhHienTai?.height ?? 1 };
+  });
+  useEffect(() => {
+    if (!dangBut) return;
+    let id = 0;
+    let netCuChi: Diem[] = [];
+    let muot: Diem | null = null;
+    const ketThuc = () => {
+      if (netCuChi.length > 1) butRef.current.doiNet([...netCuChi], true);
+      else if (netCuChi.length === 1) butRef.current.doiNet([], false); // nét quá ngắn thì bỏ
+      netCuChi = [];
+      muot = null;
+    };
+    const vong = () => {
+      const tt = thongTinRef.current;
+      if (tt.kieu === "VE" && tt.diem) {
+        const { w, h } = butRef.current;
+        const dau = tt.diem[8]; // đầu ngón trỏ
+        if (dau && Number.isFinite(dau.x) && Number.isFinite(dau.y)) {
+          const u = LAT_GUONG ? 1 - dau.x : dau.x; // ảnh kết quả đã lật gương như màn hình
+          const tho: Diem = [Math.min(w, Math.max(0, u * w)), Math.min(h, Math.max(0, dau.y * h))];
+          muot = muot ? [muot[0] + (tho[0] - muot[0]) * 0.5, muot[1] + (tho[1] - muot[1]) * 0.5] : tho;
+          const cuoi = netCuChi[netCuChi.length - 1];
+          if (!cuoi || Math.hypot(muot[0] - cuoi[0], muot[1] - cuoi[1]) >= 1) {
+            netCuChi.push(muot);
+            butRef.current.doiNet([...netCuChi], false);
+          }
+        }
+      } else if (netCuChi.length > 0) {
+        ketThuc();
+      }
+      id = requestAnimationFrame(vong);
+    };
+    id = requestAnimationFrame(vong);
+    return () => cancelAnimationFrame(id);
+  }, [dangBut, thongTinRef]);
+
+  // -- Chụm hai ngón điều khiển mức phóng của ảnh kết quả (không dùng khi đang vẽ bút) --
+  const coKetQua = ketQua !== null && !dang;
+  const zoomRef = useRef<{ dat: (v: number) => void; hien: number }>({ dat: () => {}, hien: 1 });
+  useEffect(() => {
+    zoomRef.current = { dat: datZoom, hien: zoomAnh };
+  });
+  useEffect(() => {
+    if (!coKetQua || dangBut) return;
+    let id = 0;
+    const vong = () => {
+      const tt = thongTinRef.current;
+      if (tt.diem && tt.kieu === "ZOOM") {
+        const dich = Math.min(ZOOM_ANH_MAX, Math.max(1, mucPhongTuChum(tt.doChum)));
+        const hien = zoomRef.current.hien;
+        if (Number.isFinite(dich) && Math.abs(dich - hien) > 0.03) {
+          const moi = hien + (dich - hien) * 0.15;
+          zoomRef.current.hien = moi;
+          zoomRef.current.dat(moi);
+        }
+      }
+      id = requestAnimationFrame(vong);
+    };
+    id = requestAnimationFrame(vong);
+    return () => cancelAnimationFrame(id);
+  }, [coKetQua, dangBut, thongTinRef]);
 
   const sanSang = trangThai === "SAN_SANG";
 
@@ -575,7 +806,23 @@ export default function ManHinhHaiLop() {
 
           {ketQua && !dang && (
             <div style={{ display: "flex", gap: 16, alignItems: "flex-start", flexWrap: "wrap" }}>
-              <CanvasAnh anh={anhXemTruoc ?? anhHienTai} maxW={480} maxH={520} />
+              <div style={{ maxWidth: 500, maxHeight: 540, overflow: "auto" }}>
+                <CanvasTuongTac
+                  anh={anhHienThi}
+                  maxW={480 * zoomAnh}
+                  maxH={520 * zoomAnh}
+                  khungCat={khungCat}
+                  tiLe={tiLeCat}
+                  onDoiKhungCat={doiKhungCat}
+                  cheDoVe={(dangVeVung && !dangXemVung) || dangBut}
+                  net={net}
+                  khepKin={dangBut ? false : khepKin}
+                  kieuNet={dangBut ? { mau: mauBut, day: dayPx } : null}
+                  onDoiNet={doiNet}
+                  sticker={stickerHienTai}
+                  onDoiSticker={doiSticker}
+                />
+              </div>
 
               <div
                 style={{
@@ -600,15 +847,42 @@ export default function ManHinhHaiLop() {
                   </button>
                 </div>
 
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+                  <button onClick={() => datZoom(zoomAnh - 0.25)} disabled={zoomAnh <= 1}>
+                    −
+                  </button>
+                  <span style={{ color: "#fff", font: "13px sans-serif", minWidth: 44, textAlign: "center" }}>
+                    {Math.round(zoomAnh * 100)}%
+                  </span>
+                  <button onClick={() => datZoom(zoomAnh + 0.25)} disabled={zoomAnh >= ZOOM_ANH_MAX}>
+                    +
+                  </button>
+                  <button onClick={() => datZoom(1)} disabled={zoomAnh === 1}>
+                    1x
+                  </button>
+                </div>
+
                 <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                  <button onClick={() => xoay(-90)} disabled={mau !== null}>
+                  <button onClick={() => xoay(-90)} disabled={mau !== null || dangBanKhac}>
                     Xoay trái 90°
                   </button>
-                  <button onClick={() => xoay(90)} disabled={mau !== null}>
+                  <button onClick={() => xoay(90)} disabled={mau !== null || dangBanKhac}>
                     Xoay phải 90°
                   </button>
-                  <button onClick={moChinhMau} disabled={dangXoay || mau !== null}>
+                  <button onClick={moChinhMau} disabled={dangXoay || mau !== null || dangBanKhac}>
                     Chỉnh màu
+                  </button>
+                  <button onClick={moCat} disabled={dangXem || dangBanKhac}>
+                    Cắt
+                  </button>
+                  <button onClick={batVeVung} disabled={dangXem || dangBanKhac}>
+                    Vẽ vùng cắt
+                  </button>
+                  <button onClick={batBut} disabled={dangXem || dangBanKhac}>
+                    Bút vẽ
+                  </button>
+                  <button onClick={moSticker} disabled={dangXem || dangBanKhac}>
+                    Sticker
                   </button>
                 </div>
 
@@ -661,9 +935,128 @@ export default function ManHinhHaiLop() {
                   </div>
                 )}
 
+                {dangCat && (
+                  <div
+                    style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", color: "#fff", font: "13px sans-serif" }}
+                  >
+                    <span>Tỉ lệ:</span>
+                    {TI_LE_CAT.map((t) => (
+                      <button
+                        key={t.nhan}
+                        onClick={() => chonTiLe(t.v)}
+                        style={{ fontWeight: tiLeCat === t.v ? 700 : 400 }}
+                      >
+                        {t.nhan}
+                      </button>
+                    ))}
+                    <span style={{ width: "100%" }}>Kéo 4 góc để đổi kích thước, kéo trong khung để di chuyển.</span>
+                  </div>
+                )}
+
+                {dangVeVung && !dangXemVung && (
+                  <div
+                    style={{ display: "flex", flexDirection: "column", gap: 6, color: "#fff", font: "13px sans-serif" }}
+                  >
+                    <span>Giữ chuột và vẽ nét bao quanh vùng cần giữ, nối điểm cuối về gần điểm đầu.</span>
+                    {veXong && net.length > 1 && !khepKin && (
+                      <span role="alert" style={{ color: "#f66" }}>
+                        Nét vẽ chưa khép kín: vẽ lại sao cho điểm cuối chạm gần điểm đầu (chấm trắng).
+                      </span>
+                    )}
+                    <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                      <button onClick={taoVungCat} disabled={!khepKin}>
+                        Tạo vùng cắt
+                      </button>
+                      <button onClick={xoaNet} disabled={net.length === 0}>
+                        Xóa nét
+                      </button>
+                      <button onClick={thoatVeVung}>Thoát</button>
+                    </div>
+                  </div>
+                )}
+
+                {dangBut && (
+                  <div
+                    style={{ display: "flex", flexDirection: "column", gap: 8, color: "#fff", font: "13px sans-serif" }}
+                  >
+                    <span>
+                      Giữ chuột và kéo để vẽ, hoặc giơ ngón trỏ: toàn khung webcam tương ứng toàn ảnh. Hạ tay để kết thúc nét.
+                    </span>
+                    <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                      {MAU_BUT.map((m) => (
+                        <button
+                          key={m}
+                          onClick={() => setMauBut(m)}
+                          aria-label={`Màu ${m}`}
+                          style={{
+                            width: 26,
+                            height: 26,
+                            padding: 0,
+                            borderRadius: "50%",
+                            background: m,
+                            border: mauBut === m ? "3px solid #fff" : "1px solid #888",
+                          }}
+                        />
+                      ))}
+                    </div>
+                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                      {DO_DAY_BUT.map((d, i) => (
+                        <button key={d.nhan} onClick={() => setDayBut(i)} style={{ fontWeight: dayBut === i ? 700 : 400 }}>
+                          {d.nhan}
+                        </button>
+                      ))}
+                      <button onClick={thoatBut}>Thoát</button>
+                    </div>
+                  </div>
+                )}
+
+                {dangMoSticker && (
+                  <div
+                    style={{ display: "flex", flexDirection: "column", gap: 8, color: "#fff", font: "13px sans-serif" }}
+                  >
+                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap", maxWidth: 300 }}>
+                      {STICKER_EMOJI.map((e) => (
+                        <button key={e} onClick={() => chonSticker(e)} style={{ fontSize: 22, width: 42, height: 42 }}>
+                          {e}
+                        </button>
+                      ))}
+                    </div>
+                    {stickerHienTai && (
+                      <>
+                        <label>
+                          Cỡ {Math.round((stickerHienTai.coChu / canhNho) * 100)}%
+                          <input
+                            type="range"
+                            min={5}
+                            max={60}
+                            value={Math.round((stickerHienTai.coChu / canhNho) * 100)}
+                            onChange={(e) => suaSticker({ coChu: (Number(e.target.value) / 100) * canhNho }, "sticker-co")}
+                            style={{ width: "100%" }}
+                          />
+                        </label>
+                        <label>
+                          Xoay {Math.round(stickerHienTai.goc)}°
+                          <input
+                            type="range"
+                            min={-180}
+                            max={180}
+                            value={Math.round(stickerHienTai.goc)}
+                            onChange={(e) => suaSticker({ goc: Number(e.target.value) }, "sticker-goc")}
+                            style={{ width: "100%" }}
+                          />
+                        </label>
+                      </>
+                    )}
+                    <span>Chọn sticker, kéo trên ảnh để di chuyển, rồi Xác nhận. Chọn tiếp để dán thêm.</span>
+                    <button onClick={thoatSticker} style={{ alignSelf: "flex-start" }}>
+                      Thoát
+                    </button>
+                  </div>
+                )}
+
                 {dangXem && (
                   <div style={{ display: "flex", gap: 8 }}>
-                    <button onClick={xacNhan}>Xác nhận</button>
+                    <button onClick={xacNhanVaDon}>Xác nhận</button>
                     <button onClick={huyXemTruoc}>Hủy</button>
                   </div>
                 )}

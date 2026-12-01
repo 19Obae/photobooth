@@ -63,7 +63,7 @@ export function useChinhSua(anhGoc: HTMLCanvasElement | null) {
 
   const xacNhan = () => {
     if (!anhGoc || !buocCho) return;
-    if (laBuocVoNghia(buocCho)) {
+    if (laBuocVoNghia(buocCho, anhHienTai)) {
       setCho(null);
       return;
     }

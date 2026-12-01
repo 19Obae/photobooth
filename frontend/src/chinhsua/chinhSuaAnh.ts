@@ -1,4 +1,12 @@
 export type KieuBoLoc = "KHONG" | "DEN_TRANG" | "SEPIA" | "AM" | "LANH";
+export type Diem = [number, number];
+
+export interface KhungCat {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
 
 export interface BuocXoay {
   loai: "XOAY";
@@ -11,7 +19,36 @@ export interface BuocMau {
   baoHoa: number;
   boLoc: KieuBoLoc;
 }
-export type BuocChinhSua = BuocXoay | BuocMau;
+/** Cắt hình chữ nhật, tọa độ theo pixel của ảnh đầu vào của bước này */
+export interface BuocCat extends KhungCat {
+  loai: "CAT";
+}
+/** Cắt theo vùng khép kín từ nét vẽ; ngoài vùng trong suốt */
+export interface BuocVung {
+  loai: "VUNG";
+  diem: Diem[];
+}
+/** Một nét bút: màu, độ dày (px ảnh), các điểm theo pixel ảnh */
+export interface NetVe {
+  mau: string;
+  day: number;
+  diem: Diem[];
+}
+/** Một lượt vẽ gồm nhiều nét, xác nhận cùng lúc */
+export interface BuocVe {
+  loai: "VE";
+  net: NetVe[];
+}
+/** Sticker emoji: tâm (x, y), cỡ chữ coChu (px ảnh), góc xoay (độ) */
+export interface BuocSticker {
+  loai: "STICKER";
+  noiDung: string;
+  x: number;
+  y: number;
+  coChu: number;
+  goc: number;
+}
+export type BuocChinhSua = BuocXoay | BuocMau | BuocCat | BuocVung | BuocVe | BuocSticker;
 
 export const MAU_MAC_DINH: Omit<BuocMau, "loai"> = {
   sang: 100,
@@ -27,6 +64,19 @@ export const NHAN_BO_LOC: Record<KieuBoLoc, string> = {
   AM: "Ấm",
   LANH: "Lạnh",
 };
+
+export const MAU_BUT: string[] = ["#ff4fd8", "#ff3b30", "#ffd400", "#34c759", "#00c8ff", "#ffffff"];
+
+/** Độ dày bút theo tỉ lệ cạnh nhỏ của ảnh */
+export const DO_DAY_BUT = [
+  { nhan: "Mảnh", tyLe: 0.008 },
+  { nhan: "Vừa", tyLe: 0.016 },
+  { nhan: "Dày", tyLe: 0.03 },
+];
+
+export const STICKER_EMOJI: string[] = [
+  "😀", "😍", "😎", "🥳", "😂", "❤️", "⭐", "🔥", "🎉", "🌈", "🌸", "👑",
+];
 
 const BO_LOC_CSS: Record<KieuBoLoc, string> = {
   KHONG: "",
@@ -47,14 +97,63 @@ const taoCanvas = (w: number, h: number) => {
 };
 
 /** Bước không làm thay đổi ảnh thì không ghi vào lịch sử */
-export function laBuocVoNghia(b: BuocChinhSua): boolean {
-  if (b.loai === "XOAY") return ((b.goc % 360) + 360) % 360 === 0;
-  return (
-    b.sang === MAU_MAC_DINH.sang &&
-    b.tuongPhan === MAU_MAC_DINH.tuongPhan &&
-    b.baoHoa === MAU_MAC_DINH.baoHoa &&
-    b.boLoc === "KHONG"
-  );
+export function laBuocVoNghia(b: BuocChinhSua, anh?: HTMLCanvasElement | null): boolean {
+  switch (b.loai) {
+    case "XOAY":
+      return ((b.goc % 360) + 360) % 360 === 0;
+    case "MAU":
+      return (
+        b.sang === MAU_MAC_DINH.sang &&
+        b.tuongPhan === MAU_MAC_DINH.tuongPhan &&
+        b.baoHoa === MAU_MAC_DINH.baoHoa &&
+        b.boLoc === "KHONG"
+      );
+    case "CAT":
+      return (
+        !!anh &&
+        Math.round(b.x) === 0 &&
+        Math.round(b.y) === 0 &&
+        Math.round(b.w) === anh.width &&
+        Math.round(b.h) === anh.height
+      );
+    case "VUNG":
+      return b.diem.length < 3;
+    case "VE":
+      return b.net.every((n) => n.diem.length < 2);
+    case "STICKER":
+      return b.noiDung === "" || !(b.coChu > 0);
+  }
+}
+
+/** UC03.4: nét vẽ khép kín khi điểm cuối chạm gần điểm đầu và nét đủ lớn */
+export function laNetKhepKin(net: Diem[], anh: HTMLCanvasElement | null): boolean {
+  if (!anh || net.length < 8) return false;
+  const [x0, y0] = net[0];
+  const [x1, y1] = net[net.length - 1];
+  const nguong = 0.08 * Math.min(anh.width, anh.height);
+  if (Math.hypot(x1 - x0, y1 - y0) > nguong) return false;
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const [x, y] of net) {
+    if (x < minX) minX = x;
+    if (x > maxX) maxX = x;
+    if (y < minY) minY = y;
+    if (y > maxY) maxY = y;
+  }
+  return maxX - minX >= 20 && maxY - minY >= 20;
+}
+
+/** Khung lớn nhất theo tỉ lệ w/h nằm trong khung k, căn giữa */
+export function khungTheoTiLe(k: KhungCat, tiLe: number): KhungCat {
+  let w = k.w;
+  let h = w / tiLe;
+  if (h > k.h) {
+    h = k.h;
+    w = h * tiLe;
+  }
+  return { x: k.x + (k.w - w) / 2, y: k.y + (k.h - h) / 2, w, h };
 }
 
 /** Áp một bước lên ảnh nguồn, trả về canvas MỚI (không sửa canvas nguồn) */
@@ -72,6 +171,90 @@ export function apDungBuoc(nguon: HTMLCanvasElement, buoc: BuocChinhSua): HTMLCa
     return dich;
   }
 
+  if (buoc.loai === "CAT") {
+    const x = gioiHan(Math.round(buoc.x), 0, nguon.width - 1, 0);
+    const y = gioiHan(Math.round(buoc.y), 0, nguon.height - 1, 0);
+    const w = gioiHan(Math.round(buoc.w), 1, nguon.width - x, nguon.width);
+    const h = gioiHan(Math.round(buoc.h), 1, nguon.height - y, nguon.height);
+    const dich = taoCanvas(w, h);
+    const ctx = dich.getContext("2d");
+    if (!ctx) return nguon;
+    ctx.drawImage(nguon, x, y, w, h, 0, 0, w, h);
+    return dich;
+  }
+
+  if (buoc.loai === "VUNG") {
+    const diem = buoc.diem.filter((p) => Number.isFinite(p[0]) && Number.isFinite(p[1]));
+    if (diem.length < 3) return nguon;
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    for (const [px, py] of diem) {
+      if (px < minX) minX = px;
+      if (px > maxX) maxX = px;
+      if (py < minY) minY = py;
+      if (py > maxY) maxY = py;
+    }
+    const x0 = Math.max(0, Math.floor(minX));
+    const y0 = Math.max(0, Math.floor(minY));
+    const w = Math.min(nguon.width, Math.ceil(maxX)) - x0;
+    const h = Math.min(nguon.height, Math.ceil(maxY)) - y0;
+    if (w < 2 || h < 2) return nguon;
+    const dich = taoCanvas(w, h); // nền mặc định trong suốt
+    const ctx = dich.getContext("2d");
+    if (!ctx) return nguon;
+    ctx.beginPath();
+    diem.forEach(([px, py], i) => {
+      if (i === 0) ctx.moveTo(px - x0, py - y0);
+      else ctx.lineTo(px - x0, py - y0);
+    });
+    ctx.closePath();
+    ctx.clip();
+    ctx.drawImage(nguon, -x0, -y0);
+    return dich;
+  }
+
+  if (buoc.loai === "VE") {
+    const dich = taoCanvas(nguon.width, nguon.height);
+    const ctx = dich.getContext("2d");
+    if (!ctx) return nguon;
+    ctx.drawImage(nguon, 0, 0);
+    ctx.lineJoin = "round";
+    ctx.lineCap = "round";
+    for (const n of buoc.net) {
+      if (n.diem.length < 2) continue;
+      ctx.strokeStyle = n.mau;
+      ctx.lineWidth = gioiHan(n.day, 1, 200, 4);
+      ctx.beginPath();
+      n.diem.forEach(([px, py], i) => {
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      });
+      ctx.stroke();
+    }
+    return dich;
+  }
+
+  if (buoc.loai === "STICKER") {
+    if (!buoc.noiDung || !Number.isFinite(buoc.x) || !Number.isFinite(buoc.y)) return nguon;
+    const dich = taoCanvas(nguon.width, nguon.height);
+    const ctx = dich.getContext("2d");
+    if (!ctx) return nguon;
+    ctx.drawImage(nguon, 0, 0);
+    const coChu = gioiHan(buoc.coChu, 8, 4000, 100);
+    ctx.save();
+    ctx.translate(buoc.x, buoc.y);
+    ctx.rotate((gioiHan(buoc.goc, -360, 360, 0) * Math.PI) / 180);
+    ctx.font = `${coChu}px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(buoc.noiDung, 0, 0);
+    ctx.restore();
+    return dich;
+  }
+
+  // MAU
   const dich = taoCanvas(nguon.width, nguon.height);
   const ctx = dich.getContext("2d");
   if (!ctx) return nguon;
