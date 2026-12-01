@@ -7,6 +7,12 @@ import {
   tinhDoChumToanBan,
   type KieuCuChi,
 } from "../gesture/nhanDienCuChi";
+import {
+  demNgonGio,
+  DUNG_SAI_MAT_TU_THE_MS,
+  THOI_GIAN_GIU_CHON_KIEU_MS,
+  type SoNgon,
+} from "../gesture/nhanDienSoNgon"; // MỚI
 
 export type TrangThaiAI = "DANG_TAI" | "SAN_SANG" | "LOI";
 
@@ -28,6 +34,7 @@ export function useCuChi(
   video: HTMLVideoElement | null,
   onLenhChup: () => void,
   cauHinh: CauHinhCuChi = CAU_HINH_MAC_DINH,
+  onChonKieu?: (soKhung: 3 | 4) => void, // MỚI: giữ 3 hoặc 4 ngón đủ lâu thì gọi
 ) {
   const [trangThaiAI, setTrangThaiAI] = useState<TrangThaiAI>("DANG_TAI");
   const [trangThaiST1, setTrangThaiST1] = useState<TrangThaiST1>("CHO");
@@ -35,6 +42,7 @@ export function useCuChi(
   const [thongBao, setThongBao] = useState("");
   const [coTay, setCoTay] = useState(false);
   const [fpsAI, setFpsAI] = useState(0);
+  const [soNgonGiu, setSoNgonGiu] = useState<SoNgon>(0); // MỚI: đang giữ tư thế 3 hoặc 4 ngón
   const thongTinRef = useRef<ThongTinTay>({
     diem: null,
     kieu: "KHONG",
@@ -42,10 +50,12 @@ export function useCuChi(
     doChum: 1,
   });
   const cbRef = useRef(onLenhChup);
+  const cbKieuRef = useRef(onChonKieu); // MỚI
   const cauHinhRef = useRef(cauHinh);
 
   useEffect(() => {
     cbRef.current = onLenhChup;
+    cbKieuRef.current = onChonKieu; // MỚI
     cauHinhRef.current = cauHinh;
   });
 
@@ -59,6 +69,28 @@ export function useCuChi(
     let mocAI = performance.now();
     const coRVFC = "requestVideoFrameCallback" in video;
     const may = new MayTrangThaiST1(layTuyChon(cauHinhRef.current));
+
+    // MỚI: trạng thái chọn kiểu bằng số ngón
+    let ngonDangGiu: SoNgon = 0;
+    let batDauGiu = 0;
+    let lanKhopCuoi = 0;
+    let daKichHoat = false;
+    const capNhatChonKieu = (tm: number, soNgon: SoNgon) => {
+      if (soNgon !== 0 && soNgon === ngonDangGiu) {
+        lanKhopCuoi = tm;
+        if (!daKichHoat && tm - batDauGiu >= THOI_GIAN_GIU_CHON_KIEU_MS) {
+          daKichHoat = true; // mỗi lần giữ chỉ đổi một lần, phải đổi tư thế hoặc hạ tay mới đổi tiếp
+          cbKieuRef.current?.(soNgon);
+        }
+        return;
+      }
+      // nhận diện chớp tắt ngắn: vẫn coi là đang giữ tư thế cũ
+      if (ngonDangGiu !== 0 && soNgon === 0 && tm - lanKhopCuoi < DUNG_SAI_MAT_TU_THE_MS) return;
+      ngonDangGiu = soNgon;
+      batDauGiu = tm;
+      lanKhopCuoi = tm;
+      daKichHoat = false;
+    };
 
     const datLich = () => {
       idLap = coRVFC
@@ -77,6 +109,12 @@ export function useCuChi(
           const diem = landmarker.detectForVideo(video, tm).landmarks[0] ?? null;
           const kieu: KieuCuChi = diem ? phanLoaiCuChi(diem, tyLe) : "KHONG";
 
+          // MỚI: 3 hoặc 4 ngón là lệnh chọn kiểu, không tính là zoom/vẽ/chụp
+          const soNgon: SoNgon = diem ? demNgonGio(diem, tyLe) : 0;
+          capNhatChonKieu(tm, soNgon);
+          setSoNgonGiu(ngonDangGiu);
+          const kieuDung: KieuCuChi = soNgon !== 0 ? "KHONG" : kieu;
+
           setCoTay(diem !== null);
           demAI++;
           if (tm - mocAI >= 1000) {
@@ -86,16 +124,16 @@ export function useCuChi(
           }
 
           may.capNhatTuyChon(layTuyChon(cfg));
-          const suKien = may.capNhat(tm, diem !== null, kieu === "CHUP");
+          const suKien = may.capNhat(tm, diem !== null, kieuDung === "CHUP");
           thongTinRef.current = {
             diem,
-            kieu,
+            kieu: kieuDung,
             tienTrinh: may.tienTrinh,
             doChum: diem ? tinhDoChumToanBan(diem, tyLe) : 1,
           };
 
           setTrangThaiST1(may.trangThai);
-          setKieuCuChi(kieu);
+          setKieuCuChi(kieuDung);
           for (const sk of suKien) {
             if (sk.loai === "THONG_BAO") setThongBao(sk.noiDung);
             else if (sk.loai === "XOA_THONG_BAO") setThongBao("");
@@ -123,7 +161,7 @@ export function useCuChi(
             numHands: 1,
             minHandDetectionConfidence: cauHinhRef.current.nguongNhanBietCuChi,
             minHandPresenceConfidence: cauHinhRef.current.nguongNhanBietCuChi,
-            minTrackingConfidence: 0.8, // ĐỔI: trước là 0.5
+            minTrackingConfidence: 0.7,
           });
         let lm: HandLandmarker;
         try {
@@ -152,5 +190,5 @@ export function useCuChi(
     };
   }, [video]);
 
-  return { trangThaiAI, trangThaiST1, kieuCuChi, thongBao, thongTinRef, coTay, fpsAI };
+  return { trangThaiAI, trangThaiST1, kieuCuChi, thongBao, thongTinRef, coTay, fpsAI, soNgonGiu };
 }

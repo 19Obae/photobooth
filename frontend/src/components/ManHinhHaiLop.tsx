@@ -164,8 +164,21 @@ export default function ManHinhHaiLop() {
   }, [ketQua, dang]);
   // ST1 phát lệnh chụp (V-sign) hoặc nút bấm đều bắt đầu một phiên chụp
   const phatLenhChup = useCallback(() => batChup(), [batChup]);
-  const { trangThaiAI, trangThaiST1, kieuCuChi, thongBao, thongTinRef, coTay, fpsAI } =
-    useCuChi(video, phatLenhChup);
+  // Cử chỉ 3 hoặc 4 ngón đổi kiểu chụp: chỉ khi chưa chụp gì để không làm mất ảnh đang có
+  const [thongBaoKieu, setThongBaoKieu] = useState("");
+  const choPhepDoiKieu = !dang && ketQua === null && !khung.some((f) => f !== null);
+  const doiKieuBangTay = (k: 3 | 4) => {
+    if (!choPhepDoiKieu || k === kieu) return;
+    setKieu(k);
+    setThongBaoKieu(`Đã chuyển sang dải ${k} khung`);
+  };
+  useEffect(() => {
+    if (!thongBaoKieu) return;
+    const id = window.setTimeout(() => setThongBaoKieu(""), 2000);
+    return () => window.clearTimeout(id);
+  }, [thongBaoKieu]);
+  const { trangThaiAI, trangThaiST1, kieuCuChi, thongBao, thongTinRef, coTay, fpsAI, soNgonGiu } =
+    useCuChi(video, phatLenhChup, undefined, doiKieuBangTay);
   const { anhSangYeu, doSang } = useKiemTraAnhSang(video);
 
   // Nền mờ: cùng luồng webcam
@@ -780,6 +793,12 @@ export default function ManHinhHaiLop() {
               Zoom 1x
             </button>
           </div>
+
+          {(thongBaoKieu || (soNgonGiu !== 0 && choPhepDoiKieu && soNgonGiu !== kieu)) && (
+            <p style={{ margin: 0, color: "#fff", font: "13px sans-serif" }}>
+              {thongBaoKieu || `Giữ nguyên ${soNgonGiu} ngón để chọn dải ${soNgonGiu} khung...`}
+            </p>
+          )}
 
           {loi && (
             <p role="alert" style={{ color: "#f66", margin: 0 }}>
