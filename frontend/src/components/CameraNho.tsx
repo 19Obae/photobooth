@@ -26,21 +26,14 @@ const NHAN_CU_CHI: Record<string, string> = {
   KHONG: "Không nhận dạng",
 };
 
-/** Lệnh Xác nhận/Hủy đang được nhận diện và tiến trình giữ (0..1) */
-export interface LenhDangGiu {
-  loai: "XAC_NHAN" | "HUY" | null;
-  tienTrinh: number;
-}
-
 interface Props {
   video: HTMLVideoElement | null;
   thongTinRef: RefObject<ThongTinTay>;
   latGuong: boolean;
-  lenhRef?: RefObject<LenhDangGiu>;
 }
 
 /** Camera nhỏ + khung xương + tên cử chỉ, để vừa chỉnh sửa vừa theo dõi nhận diện */
-export default function CameraNho({ video, thongTinRef, latGuong, lenhRef }: Props) {
+export default function CameraNho({ video, thongTinRef, latGuong }: Props) {
   const ref = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -62,10 +55,8 @@ export default function CameraNho({ video, thongTinRef, latGuong, lenhRef }: Pro
       }
 
       const tt = thongTinRef.current;
-      const lenh = lenhRef?.current;
       const diem = tt.diem;
-      const mauLenh = lenh?.loai === "XAC_NHAN" ? "#34c759" : lenh?.loai === "HUY" ? "#ff3b30" : null;
-      const mau = mauLenh ?? MAU_CU_CHI[tt.kieu] ?? "#00ff88";
+      const mau = MAU_CU_CHI[tt.kieu] ?? "#00ff88";
       if (diem && diem.length >= 21) {
         const x = (i: number) => (latGuong ? 1 - diem[i].x : diem[i].x) * RONG;
         const y = (i: number) => diem[i].y * CAO;
@@ -87,26 +78,18 @@ export default function CameraNho({ video, thongTinRef, latGuong, lenhRef }: Pro
 
       ctx.fillStyle = "rgba(0,0,0,0.65)";
       ctx.fillRect(0, CAO - 22, RONG, 22);
-      if (lenh?.loai && mauLenh) {
-        ctx.fillStyle = mauLenh; // thanh tiến trình giữ lệnh
-        ctx.fillRect(0, CAO - 22, RONG * lenh.tienTrinh, 22);
-        ctx.fillStyle = "#fff";
-        ctx.font = "13px sans-serif";
-        ctx.fillText(lenh.loai === "XAC_NHAN" ? "Lệnh: Xác nhận (giữ)" : "Lệnh: Hủy (giữ)", 8, CAO - 7);
-      } else {
-        ctx.fillStyle = "#fff";
-        ctx.font = "13px sans-serif";
-        ctx.fillText(
-          diem ? `Cử chỉ: ${NHAN_CU_CHI[tt.kieu] ?? "—"}` : "Chưa thấy bàn tay",
-          8,
-          CAO - 7,
-        );
-      }
+      ctx.fillStyle = "#fff";
+      ctx.font = "13px sans-serif";
+      ctx.fillText(
+        diem ? `Cử chỉ: ${NHAN_CU_CHI[tt.kieu] ?? "—"}` : "Chưa thấy bàn tay",
+        8,
+        CAO - 7,
+      );
       id = requestAnimationFrame(ve);
     };
     id = requestAnimationFrame(ve);
     return () => cancelAnimationFrame(id);
-  }, [video, thongTinRef, latGuong, lenhRef]);
+  }, [video, thongTinRef, latGuong]);
 
   return (
     <canvas

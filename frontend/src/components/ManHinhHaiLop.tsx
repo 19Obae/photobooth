@@ -9,13 +9,7 @@ import { useCuChi } from "../hooks/useCuChi";
 import { useChupAnh, type KieuChup } from "../hooks/useChupAnh";
 import { useChinhSua } from "../hooks/useChinhSua";
 import CanvasTuongTac from "./CanvasTuongTac";
-import CameraNho, { type LenhDangGiu } from "./CameraNho";
-import {
-  nhanDangLenhTay,
-  THOI_GIAN_GIU_LENH_MS,
-  DUNG_SAI_MAT_LENH_MS,
-  type LenhTay,
-} from "../gesture/nhanDienLenhTay";
+import CameraNho from "./CameraNho";
 import {
   NHAN_BO_LOC,
   MAU_MAC_DINH,
@@ -56,6 +50,9 @@ const ZOOM_MAX = 3;
 const LAT_GUONG = true;
 
 type Diem2D = { x: number; y: number };
+
+// Nét vẽ lúc chụp: mỗi nét có màu và độ dày riêng; điểm nằm trong "không gian ảnh gốc" (chưa phóng)
+type NetCapture = { mau: string; day: number; diem: Diem2D[] };
 
 const toCanvas = (d: Diem2D): Diem2D => ({ x: d.x * RONG, y: d.y * CAO });
 const toScreen = (p: Diem2D, s: number): Diem2D => ({
@@ -109,32 +106,61 @@ export default function ManHinhHaiLop() {
   const imgRef = useRef<Konva.Image>(null);
   const videoNenRef = useRef<HTMLVideoElement>(null);
   const mucPhongRef = useRef(1);
-  const netRef = useRef<Diem2D[][]>([]);
-  const netHienTaiRef = useRef<Diem2D[] | null>(null);
+  const netRef = useRef<NetCapture[]>([]);
+  const netHienTaiRef = useRef<NetCapture | null>(null);
+  const netChuotRef = useRef<NetCapture | null>(null);
+  // ---- Bút vẽ lúc chụp: nét vẽ nằm trong ảnh chụp ----
+  const [mauVeCap, setMauVeCap] = useState(MAU_BUT[0]);
+  const [dayVeCap, setDayVeCap] = useState(1);
+  const [butChuot, setButChuot] = useState(false);
+  const butCapRef = useRef({ mau: MAU_BUT[0], day: DO_DAY_BUT[1].tyLe * CAO });
+  useEffect(() => {
+    butCapRef.current = { mau: mauVeCap, day: DO_DAY_BUT[dayVeCap].tyLe * CAO };
+  });
   const [fps, setFps] = useState(0);
   const [mucPhongHienThi, setMucPhongHienThi] = useState(1);
 
-    const laySnapshot = useCallback((): HTMLCanvasElement | null => {
+  // Ảnh chụp lấy từ đúng hình đang hiển thị: có phóng, có lật, có nét vẽ; không có khung xương
+  const laySnapshot = useCallback((): HTMLCanvasElement | null => {
     if (!video || video.readyState < 2 || video.videoWidth === 0) return null;
     const c = document.createElement("canvas");
     c.width = KHUNG_W;
     c.height = CAO;
     const ctx = c.getContext("2d");
     if (!ctx) return null;
-    // Nền đặc để phóng < 1x không bị trong suốt
+    // Nền đặc: khi phóng < 1x vùng ngoài ảnh không bị trong suốt
     ctx.fillStyle = "#111";
     ctx.fillRect(0, 0, KHUNG_W, CAO);
     const s = Number.isFinite(mucPhongRef.current) ? mucPhongRef.current : 1;
-    // Thứ tự biến đổi ngược với thứ tự hiển thị: zoom quanh tâm -> lật -> cắt 4:3
+    // Cắt 4:3 rồi lật gương (áp cho cả ảnh và nét vẽ)
     ctx.translate(-(RONG - KHUNG_W) / 2, 0);
     if (LAT_GUONG) {
       ctx.translate(RONG, 0);
       ctx.scale(-1, 1);
     }
+    // Ảnh webcam: phóng quanh tâm
+    ctx.save();
     ctx.translate(RONG / 2, CAO / 2);
     ctx.scale(s, s);
     ctx.translate(-RONG / 2, -CAO / 2);
     ctx.drawImage(video, 0, 0, RONG, CAO);
+    ctx.restore();
+    // Nét vẽ: điểm theo tọa độ màn hình (đã phóng), độ dày không đổi theo mức phóng, y như trên màn hình
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    for (const net of netRef.current) {
+      if (net.diem.length < 2) continue;
+      ctx.strokeStyle = net.mau;
+      ctx.lineWidth = net.day;
+      ctx.beginPath();
+      const dau = toScreen(net.diem[0], s);
+      ctx.moveTo(dau.x, dau.y);
+      for (let i = 1; i < net.diem.length; i++) {
+        const q = toScreen(net.diem[i], s);
+        ctx.lineTo(q.x, q.y);
+      }
+      ctx.stroke();
+    }
     return c;
   }, [video]);
 
@@ -237,13 +263,15 @@ export default function ManHinhHaiLop() {
             // chặn zoom ngoài khoảng cho phép
       imgRef.current?.scale({ x: mucPhongRef.current, y: mucPhongRef.current });
 
-      if (tt.diem && tt.kieu === "VE") {
+      // Chỉ ghi nét vẽ lúc chụp; khi đang chỉnh sửa ảnh kết quả thì ngón trỏ dùng cho việc khác
+      if (tt.diem && tt.kieu === "VE" && !dangSuaAnhRef.current) {
         if (!netHienTaiRef.current) {
-          netHienTaiRef.current = [];
+          const net: NetCapture = { mau: butCapRef.current.mau, day: butCapRef.current.day, diem: [] };
+          netHienTaiRef.current = net;
           netRef.current.push(netHienTaiRef.current);
         }
-        if (netHienTaiRef.current.length < 2000) {
-          netHienTaiRef.current.push(toCanvas(tt.diem[8]));
+        if (netHienTaiRef.current.diem.length < 2000) {
+          netHienTaiRef.current.diem.push(toCanvas(tt.diem[8]));
         }
       } else {
         netHienTaiRef.current = null;
@@ -282,18 +310,48 @@ export default function ManHinhHaiLop() {
 
   const veNet = (ctx: Context, shape: KShape) => {
     const s = mucPhongRef.current;
-    shape.stroke(MAU_VE);
-    ctx.beginPath();
     for (const net of netRef.current) {
-      if (net.length < 2) continue;
-      const dau = toScreen(net[0], s);
+      if (net.diem.length < 2) continue;
+      shape.stroke(net.mau);
+      shape.strokeWidth(net.day);
+      ctx.beginPath();
+      const dau = toScreen(net.diem[0], s);
       ctx.moveTo(dau.x, dau.y);
-      for (let i = 1; i < net.length; i++) {
-        const q = toScreen(net[i], s);
+      for (let i = 1; i < net.diem.length; i++) {
+        const q = toScreen(net.diem[i], s);
         ctx.lineTo(q.x, q.y);
       }
+      ctx.strokeShape(shape);
     }
-    ctx.strokeShape(shape);
+  };
+
+  // Chuột -> tọa độ "không gian ảnh gốc" như nét vẽ bằng tay: đảo gương, rồi chia ngược mức phóng quanh tâm
+  const toaDoChuot = (e: React.PointerEvent<HTMLDivElement>): Diem2D => {
+    const r = e.currentTarget.getBoundingClientRect();
+    const vx = ((e.clientX - r.left) / r.width) * RONG;
+    const vy = ((e.clientY - r.top) / r.height) * CAO;
+    const qx = LAT_GUONG ? RONG - vx : vx;
+    const s = mucPhongRef.current > 0 ? mucPhongRef.current : 1;
+    return { x: RONG / 2 + (qx - RONG / 2) / s, y: CAO / 2 + (vy - CAO / 2) / s };
+  };
+  const batDauNetChuot = (e: React.PointerEvent<HTMLDivElement>) => {
+    const net: NetCapture = { mau: butCapRef.current.mau, day: butCapRef.current.day, diem: [toaDoChuot(e)] };
+    netChuotRef.current = net;
+    netRef.current.push(net);
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+  const diNetChuot = (e: React.PointerEvent<HTMLDivElement>) => {
+    const net = netChuotRef.current;
+    if (!net || net.diem.length >= 2000) return;
+    net.diem.push(toaDoChuot(e));
+  };
+  const ketThucNetChuot = () => {
+    netChuotRef.current = null;
+  };
+  const xoaNetVeCap = () => {
+    netRef.current = [];
+    netHienTaiRef.current = null;
+    netChuotRef.current = null;
   };
 
   const veTienTrinh = (ctx: Context, shape: KShape) => {
@@ -309,8 +367,7 @@ export default function ManHinhHaiLop() {
     reset();
     mucPhongRef.current = 1;
     setMucPhongHienThi(1);
-    netRef.current = [];
-    netHienTaiRef.current = null;
+    xoaNetVeCap();
   };
 
     const taiVeCanvas = (c: HTMLCanvasElement) => {
@@ -547,7 +604,7 @@ export default function ManHinhHaiLop() {
     }
   };
 
-  // Sticker và khung cắt đặt tâm tại đầu ngón trỏ (cùng cách ánh xạ như bút)
+  // Sticker và khung cắt đặt tâm tại đầu ngón trỏ; chụm/mở tay đổi cỡ sticker (không phóng ảnh)
   const diChuyenRef = useRef<{
     sticker: BuocSticker | null;
     khung: KhungCat | null;
@@ -571,9 +628,15 @@ export default function ManHinhHaiLop() {
     if (!dangDiChuyenTay) return;
     let id = 0;
     let muot: Diem | null = null;
+    // Đổi cỡ: nhớ mức chụm và cỡ lúc bắt đầu chụm để co giãn theo tỉ lệ, cỡ không nhảy đột ngột
+    let chumDau = 0;
+    let coChuDau = 0;
+    let coChuMuot = 0;
     const vong = () => {
       const tt = thongTinRef.current;
       const d = diChuyenRef.current;
+
+      // 1) Ngón trỏ: di chuyển sticker hoặc khung cắt
       const dau = tt.kieu === "VE" && tt.diem ? tt.diem[8] : null;
       if (dau && Number.isFinite(dau.x) && Number.isFinite(dau.y)) {
         const u = LAT_GUONG ? 1 - dau.x : dau.x;
@@ -594,62 +657,33 @@ export default function ManHinhHaiLop() {
       } else {
         muot = null; // hạ tay: lần sau bắt đầu lại, không nhảy từ vị trí cũ
       }
+
+      // 2) Chụm / mở tay (cử chỉ ZOOM): chỉ đổi cỡ sticker đang dán
+      const laChum = d.sticker !== null && tt.kieu === "ZOOM" && tt.diem !== null;
+      if (laChum && d.sticker) {
+        const chum = mucPhongTuChum(tt.doChum);
+        if (Number.isFinite(chum) && chum > 0) {
+          if (chumDau === 0) {
+            chumDau = chum;
+            coChuDau = d.sticker.coChu;
+            coChuMuot = coChuDau;
+          }
+          const canh = Math.min(d.w, d.h);
+          const dich = Math.min(canh * 0.6, Math.max(canh * 0.05, coChuDau * (chum / chumDau)));
+          coChuMuot += (dich - coChuMuot) * 0.2;
+          if (Math.abs(coChuMuot - d.sticker.coChu) >= 1) {
+            d.doiSticker({ ...d.sticker, coChu: coChuMuot });
+          }
+        }
+      } else {
+        chumDau = 0; // thôi chụm: lần chụm sau tính lại từ cỡ hiện tại
+      }
+
       id = requestAnimationFrame(vong);
     };
     id = requestAnimationFrame(vong);
     return () => cancelAnimationFrame(id);
   }, [dangDiChuyenTay, thongTinRef]);
-
-  // Giơ ngón cái = Xác nhận, nắm tay = Hủy; giữ THOI_GIAN_GIU_LENH_MS; chỉ khi đang có bản xem trước
-  const lenhTrayRef = useRef<LenhDangGiu>({ loai: null, tienTrinh: 0 });
-  const hamLenhRef = useRef<{ xacNhan: () => void; huy: () => void; hoatDong: boolean }>({
-    xacNhan: () => {},
-    huy: () => {},
-    hoatDong: false,
-  });
-  useEffect(() => {
-    hamLenhRef.current = {
-      xacNhan: xacNhanVaDon,
-      huy: huyXemTruoc,
-      hoatDong: ketQua !== null && !dang && dangXem,
-    };
-  });
-  useEffect(() => {
-    let id = 0;
-    let giu: LenhTay = null;
-    let batDau = 0;
-    let lanKhop = 0;
-    let daKichHoat = false;
-    const vong = () => {
-      const now = performance.now();
-      const tt = thongTinRef.current;
-      const h = hamLenhRef.current;
-      let lenh: LenhTay = null;
-      if (h.hoatDong && tt.diem && video && video.videoHeight > 0) {
-        lenh = nhanDangLenhTay(tt.diem, video.videoWidth / video.videoHeight);
-      }
-      if (lenh !== null && lenh === giu) {
-        lanKhop = now;
-        if (!daKichHoat && now - batDau >= THOI_GIAN_GIU_LENH_MS) {
-          daKichHoat = true; // mỗi lần giữ chỉ thực hiện một lần
-          if (lenh === "XAC_NHAN") h.xacNhan();
-          else h.huy();
-        }
-      } else if (!(giu !== null && lenh === null && now - lanKhop < DUNG_SAI_MAT_LENH_MS)) {
-        giu = lenh;
-        batDau = now;
-        lanKhop = now;
-        daKichHoat = false;
-      }
-      lenhTrayRef.current = {
-        loai: h.hoatDong ? giu : null,
-        tienTrinh: giu === null ? 0 : daKichHoat ? 1 : Math.min(1, (now - batDau) / THOI_GIAN_GIU_LENH_MS),
-      };
-      id = requestAnimationFrame(vong);
-    };
-    id = requestAnimationFrame(vong);
-    return () => cancelAnimationFrame(id);
-  }, [video, thongTinRef]);
 
   const sanSang = trangThai === "SAN_SANG";
 
@@ -719,6 +753,16 @@ export default function ManHinhHaiLop() {
         </div>
 
         <video ref={videoRef} playsInline muted style={{ display: "none" }} />
+
+        {sanSang && butChuot && !(ketQua !== null && !dang) && (
+          <div
+            onPointerDown={batDauNetChuot}
+            onPointerMove={diNetChuot}
+            onPointerUp={ketThucNetChuot}
+            onPointerCancel={ketThucNetChuot}
+            style={{ position: "absolute", inset: 0, zIndex: 3, cursor: "crosshair", touchAction: "none" }}
+          />
+        )}
 
         {sanSang && (
           <div
@@ -906,6 +950,38 @@ export default function ManHinhHaiLop() {
             </button>
           </div>
 
+          {sanSang && !(ketQua !== null && !dang) && (
+            <div
+              style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", color: "#fff", font: "13px sans-serif" }}
+            >
+              <span>Bút vẽ khi chụp (giơ ngón trỏ hoặc bật bút chuột):</span>
+              {MAU_BUT.map((m) => (
+                <button
+                  key={m}
+                  onClick={() => setMauVeCap(m)}
+                  aria-label={`Màu ${m}`}
+                  style={{
+                    width: 22,
+                    height: 22,
+                    padding: 0,
+                    borderRadius: "50%",
+                    background: m,
+                    border: mauVeCap === m ? "3px solid #fff" : "1px solid #888",
+                  }}
+                />
+              ))}
+              {DO_DAY_BUT.map((d, i) => (
+                <button key={d.nhan} onClick={() => setDayVeCap(i)} style={{ fontWeight: dayVeCap === i ? 700 : 400 }}>
+                  {d.nhan}
+                </button>
+              ))}
+              <button onClick={() => setButChuot((b) => !b)} style={{ fontWeight: butChuot ? 700 : 400 }}>
+                Bút chuột: {butChuot ? "Bật" : "Tắt"}
+              </button>
+              <button onClick={xoaNetVeCap}>Xóa nét vẽ</button>
+            </div>
+          )}
+
           {(thongBaoKieu || (soNgonGiu !== 0 && choPhepDoiKieu && soNgonGiu !== kieu)) && (
             <p style={{ margin: 0, color: "#fff", font: "13px sans-serif" }}>
               {thongBaoKieu || `Giữ nguyên ${soNgonGiu} ngón để chọn dải ${soNgonGiu} khung...`}
@@ -952,7 +1028,7 @@ export default function ManHinhHaiLop() {
                 sticker={stickerHienTai}
                 onDoiSticker={doiSticker}
               />
-              <CameraNho video={video} thongTinRef={thongTinRef} latGuong={LAT_GUONG} lenhRef={lenhTrayRef} />
+              <CameraNho video={video} thongTinRef={thongTinRef} latGuong={LAT_GUONG} />
 
               <div
                 style={{
@@ -1184,7 +1260,10 @@ export default function ManHinhHaiLop() {
                         </label>
                       </>
                     )}
-                    <span>Chọn sticker, kéo trên ảnh để di chuyển, rồi Xác nhận. Chọn tiếp để dán thêm.</span>
+                    <span>
+                      Chọn sticker, kéo trên ảnh hoặc dùng ngón trỏ để di chuyển, chụm/mở tay để đổi cỡ, rồi Xác nhận. Chọn
+                      tiếp để dán thêm.
+                    </span>
                     <button onClick={thoatSticker} style={{ alignSelf: "flex-start" }}>
                       Thoát
                     </button>
@@ -1192,14 +1271,9 @@ export default function ManHinhHaiLop() {
                 )}
 
                 {dangXem && (
-                  <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                    <div style={{ display: "flex", gap: 8 }}>
-                      <button onClick={xacNhanVaDon}>Xác nhận</button>
-                      <button onClick={huyXemTruoc}>Hủy</button>
-                    </div>
-                    <span style={{ color: "#fff", font: "12px sans-serif" }}>
-                      Giơ ngón cái để Xác nhận, nắm tay để Hủy (giữ 1 giây).
-                    </span>
+                  <div style={{ display: "flex", gap: 8 }}>
+                    <button onClick={xacNhanVaDon}>Xác nhận</button>
+                    <button onClick={huyXemTruoc}>Hủy</button>
                   </div>
                 )}
               </div>
