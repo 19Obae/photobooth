@@ -96,6 +96,41 @@ const taoCanvas = (w: number, h: number) => {
   return c;
 };
 
+// ---- Ảnh sticker do người dùng tải lên (chỉ lưu trong phiên, chưa lưu CSDL) ----
+const KHO_ANH_STICKER = new Map<string, HTMLCanvasElement>();
+const TIEN_TO_ANH = "anh:";
+const DUNG_LUONG_TOI_DA = 5 * 1024 * 1024; // 5 MB
+const CANH_TOI_DA = 512; // thu nhỏ để nhẹ bộ nhớ
+const LOAI_ANH_CHO_PHEP = ["image/png", "image/jpeg", "image/webp", "image/gif"];
+
+export const laStickerAnh = (noiDung: string) => noiDung.startsWith(TIEN_TO_ANH);
+
+/** Đọc ảnh từ máy, thu nhỏ, cất vào kho; trả về mã dùng làm `noiDung` của bước sticker */
+export async function themAnhSticker(tep: File): Promise<{ id: string; url: string }> {
+  if (!LOAI_ANH_CHO_PHEP.includes(tep.type)) throw new Error("Chỉ hỗ trợ ảnh PNG, JPG, WEBP hoặc GIF.");
+  if (tep.size > DUNG_LUONG_TOI_DA) throw new Error("Ảnh quá lớn, tối đa 5 MB.");
+  let bm: ImageBitmap;
+  try {
+    bm = await createImageBitmap(tep);
+  } catch {
+    throw new Error("Không đọc được ảnh, tệp có thể bị hỏng.");
+  }
+  try {
+    const heSo = Math.min(1, CANH_TOI_DA / Math.max(bm.width, bm.height));
+    const w = Math.max(1, Math.round(bm.width * heSo));
+    const h = Math.max(1, Math.round(bm.height * heSo));
+    const c = taoCanvas(w, h);
+    const ctx = c.getContext("2d");
+    if (!ctx) throw new Error("Không xử lý được ảnh.");
+    ctx.drawImage(bm, 0, 0, w, h);
+    const id = `${TIEN_TO_ANH}${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+    KHO_ANH_STICKER.set(id, c);
+    return { id, url: c.toDataURL("image/png") };
+  } finally {
+    bm.close();
+  }
+}
+
 /** Bước không làm thay đổi ảnh thì không ghi vào lịch sử */
 export function laBuocVoNghia(b: BuocChinhSua, anh?: HTMLCanvasElement | null): boolean {
   switch (b.loai) {
@@ -238,6 +273,8 @@ export function apDungBuoc(nguon: HTMLCanvasElement, buoc: BuocChinhSua): HTMLCa
 
   if (buoc.loai === "STICKER") {
     if (!buoc.noiDung || !Number.isFinite(buoc.x) || !Number.isFinite(buoc.y)) return nguon;
+    const anhSt = laStickerAnh(buoc.noiDung) ? KHO_ANH_STICKER.get(buoc.noiDung) : undefined;
+    if (laStickerAnh(buoc.noiDung) && !anhSt) return nguon; // ảnh đã mất (tải lại trang)
     const dich = taoCanvas(nguon.width, nguon.height);
     const ctx = dich.getContext("2d");
     if (!ctx) return nguon;
@@ -246,10 +283,15 @@ export function apDungBuoc(nguon: HTMLCanvasElement, buoc: BuocChinhSua): HTMLCa
     ctx.save();
     ctx.translate(buoc.x, buoc.y);
     ctx.rotate((gioiHan(buoc.goc, -360, 360, 0) * Math.PI) / 180);
-    ctx.font = `${coChu}px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif`;
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText(buoc.noiDung, 0, 0);
+    if (anhSt) {
+      const k = Math.min(coChu / anhSt.width, coChu / anhSt.height); // vừa khung coChu x coChu, giữ tỉ lệ
+      ctx.drawImage(anhSt, (-anhSt.width * k) / 2, (-anhSt.height * k) / 2, anhSt.width * k, anhSt.height * k);
+    } else {
+      ctx.font = `${coChu}px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(buoc.noiDung, 0, 0);
+    }
     ctx.restore();
     return dich;
   }
@@ -270,4 +312,17 @@ export function apDungBuoc(nguon: HTMLCanvasElement, buoc: BuocChinhSua): HTMLCa
 
 export function apDungCacBuoc(goc: HTMLCanvasElement, cacBuoc: BuocChinhSua[]): HTMLCanvasElement {
   return cacBuoc.reduce((anh, b) => apDungBuoc(anh, b), goc);
+}
+/** Một ảnh đã chụp trong phiên, kèm lịch sử chỉnh sửa để mở lại vẫn Hoàn tác/Làm lại được */
+export interface BanLuu {
+  goc: HTMLCanvasElement; // ảnh gốc ngay sau chụp (khóa của lịch sử)
+  anh: HTMLCanvasElement; // ảnh đã chỉnh, dùng để hiển thị và tải về
+  buoc: BuocChinhSua[];
+  conTro: number;
+}
+
+/** Hai bộ thông số màu có giống nhau không (b = null nghĩa là mặc định) */
+export function giongMau(a: BuocMau, b: BuocMau | null): boolean {
+  const x = b ?? MAU_MAC_DINH;
+  return a.sang === x.sang && a.tuongPhan === x.tuongPhan && a.baoHoa === x.baoHoa && a.boLoc === x.boLoc;
 }

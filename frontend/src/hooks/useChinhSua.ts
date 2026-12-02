@@ -2,8 +2,10 @@ import { useMemo, useState } from "react";
 import {
   apDungBuoc,
   apDungCacBuoc,
+  giongMau,
   laBuocVoNghia,
   type BuocChinhSua,
+  type BuocMau,
 } from "../chinhsua/chinhSuaAnh";
 
 interface LuuTru {
@@ -14,8 +16,8 @@ interface LuuTru {
 interface ChoXacNhan {
   goc: HTMLCanvasElement | null;
   buoc: BuocChinhSua;
-  truoc: BuocChinhSua[]; // MỚI: các trạng thái xem trước đã qua, để Hoàn tác ngay trong lúc xem
-  khoa?: string; // MỚI: gộp các lần kéo liên tiếp của cùng một thanh trượt thành một thao tác
+  truoc: BuocChinhSua[]; // các trạng thái xem trước đã qua, để Hoàn tác ngay trong lúc xem
+  khoa?: string; // gộp các lần kéo liên tiếp của cùng một thanh trượt thành một thao tác
 }
 
 const RONG: BuocChinhSua[] = [];
@@ -31,14 +33,33 @@ export function useChinhSua(anhGoc: HTMLCanvasElement | null) {
   const choHopLe = cho && cho.goc === anhGoc ? cho : null;
   const buocCho = choHopLe ? choHopLe.buoc : null;
 
+  const buocDangDung = useMemo(() => buoc.slice(0, conTro), [buoc, conTro]);
+
+  // Màu là lớp điều chỉnh toàn ảnh: bước MAU gần nhất thay cho các bước MAU trước, áp dụng sau cùng
+  const mauHienTai = useMemo<BuocMau | null>(() => {
+    for (let i = buocDangDung.length - 1; i >= 0; i--) {
+      const b = buocDangDung[i];
+      if (b.loai === "MAU") return b;
+    }
+    return null;
+  }, [buocDangDung]);
+
+  // Ảnh chưa áp màu (mọi bước khác đã áp)
+  const anhNen = useMemo(
+    () => (anhGoc ? apDungCacBuoc(anhGoc, buocDangDung.filter((b) => b.loai !== "MAU")) : null),
+    [anhGoc, buocDangDung],
+  );
   const anhHienTai = useMemo(
-    () => (anhGoc ? apDungCacBuoc(anhGoc, buoc.slice(0, conTro)) : null),
-    [anhGoc, buoc, conTro],
+    () => (anhNen ? (mauHienTai ? apDungBuoc(anhNen, mauHienTai) : anhNen) : null),
+    [anhNen, mauHienTai],
   );
-  const anhXemTruoc = useMemo(
-    () => (anhHienTai && buocCho ? apDungBuoc(anhHienTai, buocCho) : null),
-    [anhHienTai, buocCho],
-  );
+
+  const anhXemTruoc = useMemo(() => {
+    if (!anhNen || !buocCho) return null;
+    if (buocCho.loai === "MAU") return apDungBuoc(anhNen, buocCho); // màu mới thay màu cũ, không chồng
+    const r = apDungBuoc(anhNen, buocCho);
+    return mauHienTai ? apDungBuoc(r, mauHienTai) : r;
+  }, [anhNen, buocCho, mauHienTai]);
 
   /** khoa: cùng khoa liên tiếp thì gộp làm một thao tác (dùng cho thanh trượt) */
   const capNhatXemTruoc = (
@@ -63,7 +84,10 @@ export function useChinhSua(anhGoc: HTMLCanvasElement | null) {
 
   const xacNhan = () => {
     if (!anhGoc || !buocCho) return;
-    if (laBuocVoNghia(buocCho, anhHienTai)) {
+    // Màu: vô nghĩa khi giống màu đang áp dụng (đặt về mặc định khi đã có màu vẫn là bước hợp lệ)
+    const voNghia =
+      buocCho.loai === "MAU" ? giongMau(buocCho, mauHienTai) : laBuocVoNghia(buocCho, anhHienTai);
+    if (voNghia) {
       setCho(null);
       return;
     }
@@ -102,15 +126,24 @@ export function useChinhSua(anhGoc: HTMLCanvasElement | null) {
         : prev,
     );
 
+  /** Mở lại một ảnh đã lưu: nạp lịch sử của nó (gọi cùng lúc với việc đặt ảnh gốc đó làm ketQua) */
+  const khoiPhuc = (goc: HTMLCanvasElement, buocMoi: BuocChinhSua[], conTroMoi: number) => {
+    setLuu({ goc, buoc: buocMoi, conTro: conTroMoi });
+    setCho(null);
+  };
+
   return {
     anhHienTai,
     anhXemTruoc,
     buocCho,
+    mauHienTai,
+    lichSu: { buoc, conTro },
     capNhatXemTruoc,
     huyXemTruoc,
     xacNhan,
     hoanTac,
     lamLai,
+    khoiPhuc,
     coTheHoanTac: choHopLe !== null || conTro > 0,
     coTheLamLai: hopLe && conTro < luu.buoc.length,
   };

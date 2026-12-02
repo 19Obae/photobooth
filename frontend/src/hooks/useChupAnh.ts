@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ghepPhotoStrip } from "../gesture/ghepPhotoStrip";
+import type { BanLuu } from "../chinhsua/chinhSuaAnh";
 
 export type KieuChup = 1 | 3 | 4;
 export const DEM_NGUOC_GIAY = 10;
@@ -19,17 +20,16 @@ interface Phien {
 
 export function useChupAnh(
   laySnapshot: () => HTMLCanvasElement | null,
-  layKetQuaDaChinh?: () => HTMLCanvasElement | null, // F4a: lấy ảnh đã chỉnh sửa để lưu vào daLuu
+  layBanLuu?: () => BanLuu | null, // lấy bản lưu (ảnh đã chỉnh + lịch sử) của ảnh đang hiển thị
 ) {
   const laySnapRef = useRef(laySnapshot);
   useEffect(() => {
     laySnapRef.current = laySnapshot;
   });
 
-  // F4a: khởi tạo rỗng rồi gán trong effect (tránh lỗi "sửa giá trị truyền vào hook" của React Compiler)
-  const layCuRef = useRef<(() => HTMLCanvasElement | null) | undefined>(undefined);
+  const layCuRef = useRef<(() => BanLuu | null) | undefined>(undefined);
   useEffect(() => {
-    layCuRef.current = layKetQuaDaChinh;
+    layCuRef.current = layBanLuu;
   });
 
   const phienRef = useRef<Phien>({
@@ -52,11 +52,19 @@ export function useChupAnh(
   const [ketQua, setKetQua] = useState<HTMLCanvasElement | null>(null);
   const [loi, setLoi] = useState("");
 
-  const [daLuu, setDaLuu] = useState<HTMLCanvasElement[]>([]);
+  const [daLuu, setDaLuu] = useState<BanLuu[]>([]);
   const ketQuaRef = useRef<HTMLCanvasElement | null>(null);
   const datKetQua = useCallback((c: HTMLCanvasElement | null) => {
     ketQuaRef.current = c;
     setKetQua(c);
+  }, []);
+
+  /** Bản lưu của ảnh đang hiển thị; không lấy được thì lưu ảnh gốc, không có lịch sử */
+  const layBanHienTai = useCallback((): BanLuu | null => {
+    const c = ketQuaRef.current;
+    if (!c) return null;
+    const b = layCuRef.current?.();
+    return b && b.goc === c ? b : { goc: c, anh: c, buoc: [], conTro: 0 };
   }, []);
 
   const capNhatDem = useCallback(() => {
@@ -98,8 +106,7 @@ export function useChupAnh(
       const p = phienRef.current;
       if (p.dang || danhSach.length === 0) return;
       if (lamMoi) {
-        // F4a: lưu bản ĐÃ CHỈNH (nếu có) thay vì ảnh gốc
-        const cu = ketQuaRef.current ? (layCuRef.current?.() ?? ketQuaRef.current) : null;
+        const cu = layBanHienTai(); // cất ảnh đang chỉnh (kèm lịch sử) trước khi chụp phiên mới
         if (cu) setDaLuu((ds) => [...ds, cu]);
         p.khung = Array.from({ length: p.kieu }, () => null);
         datKetQua(null);
@@ -160,7 +167,7 @@ export function useChupAnh(
       dungDem();
       idRef.current = window.setInterval(tick, CHU_KY_KIEM_TRA_MS);
     },
-    [capNhat, capNhatDem, datKetQua, dungDem, huyPhien],
+    [capNhat, capNhatDem, datKetQua, dungDem, huyPhien, layBanHienTai],
   );
 
   const batChup = useCallback(() => {
@@ -172,6 +179,28 @@ export function useChupAnh(
   }, [batDau]);
 
   const chupLai = useCallback((i: number) => batDau([i], false), [batDau]);
+
+  /** Mở lại ảnh đã lưu thứ i để chỉnh sửa; ảnh đang chỉnh (nếu có) được đổi chỗ vào danh sách */
+  const moLai = useCallback(
+    (i: number): BanLuu | null => {
+      const p = phienRef.current;
+      if (p.dang) return null;
+      const chon = daLuu[i];
+      if (!chon) return null;
+      const hienTai = layBanHienTai();
+      setDaLuu((ds) => (hienTai ? ds.map((b, j) => (j === i ? hienTai : b)) : ds.filter((_, j) => j !== i)));
+      p.khung = Array.from({ length: p.kieu }, () => null); // các khung đã chụp thuộc ảnh khác, bỏ để không chụp lại nhầm
+      datKetQua(chon.goc);
+      setLoi("");
+      capNhat();
+      return chon;
+    },
+    [capNhat, daLuu, datKetQua, layBanHienTai],
+  );
+
+  const xoaBanLuu = useCallback((i: number) => {
+    setDaLuu((ds) => ds.filter((_, j) => j !== i));
+  }, []);
 
   const setKieu = useCallback(
     (k: KieuChup) => {
@@ -200,5 +229,20 @@ export function useChupAnh(
     capNhat();
   }, [capNhat, datKetQua, dungDem]);
 
-  return { kieu, setKieu, dang, conLai, chiSo, khung, ketQua, daLuu, loi, batChup, chupLai, reset };
+  return {
+    kieu,
+    setKieu,
+    dang,
+    conLai,
+    chiSo,
+    khung,
+    ketQua,
+    daLuu,
+    loi,
+    batChup,
+    chupLai,
+    moLai,
+    xoaBanLuu,
+    reset,
+  };
 }

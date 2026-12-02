@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import Konva from "konva";
 import type { Context } from "konva/lib/Context";
 import type { Shape as KShape } from "konva/lib/Shape";
@@ -9,6 +9,13 @@ import { useCuChi } from "../hooks/useCuChi";
 import { useChupAnh, type KieuChup } from "../hooks/useChupAnh";
 import { useChinhSua } from "../hooks/useChinhSua";
 import CanvasTuongTac from "./CanvasTuongTac";
+import CameraNho, { type LenhDangGiu } from "./CameraNho";
+import {
+  nhanDangLenhTay,
+  THOI_GIAN_GIU_LENH_MS,
+  DUNG_SAI_MAT_LENH_MS,
+  type LenhTay,
+} from "../gesture/nhanDienLenhTay";
 import {
   NHAN_BO_LOC,
   MAU_MAC_DINH,
@@ -17,6 +24,8 @@ import {
   STICKER_EMOJI,
   laNetKhepKin,
   khungTheoTiLe,
+  themAnhSticker,
+  type BanLuu,
   type BuocMau,
   type BuocSticker,
   type Diem,
@@ -36,7 +45,6 @@ const KHUNG_W = Math.round((CAO * 4) / 3); // 720: khung tỉ lệ 4:3
 const MAU_VE = "#ffffff";
 // Lật gương bằng CSS cho toàn bộ canvas (ảnh + khung xương + nét vẽ cùng lật)
 const ZOOM_MIN = 0.6; // phải khớp MUC_PHONG_MIN trong nhanDienCuChi.ts
-const ZOOM_ANH_MAX = 4;
 const NET_RONG: Diem[] = [];
 const TI_LE_CAT: { nhan: string; v: number | null }[] = [
   { nhan: "Tự do", v: null },
@@ -130,29 +138,33 @@ export default function ManHinhHaiLop() {
     return c;
   }, [video]);
 
-  // Lưu bản ĐÃ CHỈNH vào "Đã chụp trước đó" khi bắt đầu phiên chụp mới
-  const anhDaChinhRef = useRef<HTMLCanvasElement | null>(null);
-  const layAnhDaChinh = useCallback(() => anhDaChinhRef.current, []);
+  // Bản lưu của ảnh đang chỉnh (cất vào danh sách khi chụp phiên mới hoặc mở ảnh khác)
+  const banLuuRef = useRef<() => BanLuu | null>(() => null);
+  const layBanLuu = useCallback(() => banLuuRef.current(), []);
 
-  const { kieu, setKieu, dang, conLai, chiSo, khung, ketQua, daLuu, loi, batChup, chupLai, reset } =
-    useChupAnh(laySnapshot, layAnhDaChinh);
+  const { kieu, setKieu, dang, conLai, chiSo, khung, ketQua, daLuu, loi, batChup, chupLai, moLai, xoaBanLuu, reset } =
+    useChupAnh(laySnapshot, layBanLuu);
 
   const {
     anhHienTai,
     anhXemTruoc,
     buocCho,
+    mauHienTai,
+    lichSu,
     capNhatXemTruoc,
     huyXemTruoc,
     xacNhan,
     hoanTac,
     lamLai,
+    khoiPhuc,
     coTheHoanTac,
     coTheLamLai,
   } = useChinhSua(ketQua);
 
   useEffect(() => {
-    anhDaChinhRef.current = anhHienTai;
-  }, [anhHienTai]);
+    banLuuRef.current = () =>
+      ketQua && anhHienTai ? { goc: ketQua, anh: anhHienTai, buoc: lichSu.buoc, conTro: lichSu.conTro } : null;
+  });
   // Vòng Konva.Animation nằm trong effect cố định nên đọc trạng thái đếm ngược qua ref
   const dangChupRef = useRef(false);
   useEffect(() => {
@@ -191,10 +203,7 @@ export default function ManHinhHaiLop() {
     () => khung.map((k) => (k ? k.toDataURL("image/jpeg", 0.7) : null)),
     [khung],
   );
-  const daLuuUrl = useMemo(
-    () => daLuu.map((c) => c.toDataURL("image/png")),
-    [daLuu],
-  );
+  const daLuuUrl = useMemo(() => daLuu.map((b) => b.anh.toDataURL("image/png")), [daLuu]);
 
   // Vòng vẽ Konva: FPS, zoom, ghi nét
   useEffect(() => {
@@ -324,13 +333,15 @@ export default function ManHinhHaiLop() {
         ? { loai: "XOAY", goc: truoc.goc + delta }
         : { loai: "XOAY", goc: delta },
     );
-  const moChinhMau = () => capNhatXemTruoc(() => ({ loai: "MAU", ...MAU_MAC_DINH }));
+  // Mở chỉnh màu: bắt đầu từ màu đang áp dụng (nếu có), không phải mặc định
+  const moChinhMau = () =>
+    capNhatXemTruoc(() => ({ ...(mauHienTai ?? MAU_MAC_DINH), loai: "MAU" }));
   const datMau = (p: Partial<Omit<BuocMau, "loai">>) =>
     capNhatXemTruoc(
       (truoc) =>
         truoc && truoc.loai === "MAU"
           ? { ...truoc, ...p }
-          : { loai: "MAU", ...MAU_MAC_DINH, ...p },
+          : { ...(mauHienTai ?? MAU_MAC_DINH), loai: "MAU", ...p },
       Object.keys(p)[0], // kéo liên tiếp cùng một thanh trượt = một thao tác Hoàn tác
     );
 
@@ -344,12 +355,11 @@ export default function ManHinhHaiLop() {
     xong: false,
   });
 
-  // ---- F4c: bút vẽ, sticker, phóng to ảnh ----
+  // ---- F4c: bút vẽ, sticker ----
   const [butGoc, setButGoc] = useState<HTMLCanvasElement | null>(null); // ketQua lúc bật bút
   const [mauBut, setMauBut] = useState(MAU_BUT[0]);
   const [dayBut, setDayBut] = useState(1);
   const [stickerGoc, setStickerGoc] = useState<HTMLCanvasElement | null>(null);
-  const [zoomLuu, setZoomLuu] = useState<{ anh: HTMLCanvasElement | null; v: number }>({ anh: null, v: 1 });
 
   const khungCat: KhungCat | null = buocCho?.loai === "CAT" ? buocCho : null;
   const stickerHienTai: BuocSticker | null = buocCho?.loai === "STICKER" ? buocCho : null;
@@ -358,15 +368,14 @@ export default function ManHinhHaiLop() {
   const dangVeVung = veVungGoc !== null && veVungGoc === ketQua; // ảnh mới thì tự thoát chế độ
   const dangBut = butGoc !== null && butGoc === ketQua;
   const dangMoSticker = stickerGoc !== null && stickerGoc === ketQua;
-  const net = netLuu.anh === anhHienTai ? netLuu.diem : NET_RONG; // ảnh đổi (Hoàn tác...) thì nét cũ không còn đúng
+  const net = netLuu.anh === anhHienTai ? netLuu.diem : NET_RONG; // ảnh đổi thì nét cũ không còn đúng
   const veXong = netLuu.anh === anhHienTai && netLuu.xong;
   const khepKin = useMemo(() => laNetKhepKin(net, anhHienTai), [net, anhHienTai]);
   const dangBanKhac = dangCat || dangXemVung || dangVeVung || dangBut || dangMoSticker;
-  const hienGoc = dangCat || (dangVeVung && !dangXemVung); // cắt/vẽ: hiện ảnh chưa cắt để thao tác
+  const hienGoc = dangCat || (dangVeVung && !dangXemVung); // cắt/vẽ vùng: hiện ảnh chưa cắt để thao tác
   const anhHienThi = hienGoc ? anhHienTai : (anhXemTruoc ?? anhHienTai);
   const canhNho = anhHienTai ? Math.min(anhHienTai.width, anhHienTai.height) : 1;
   const dayPx = DO_DAY_BUT[dayBut].tyLe * canhNho;
-  const zoomAnh = zoomLuu.anh === ketQua ? zoomLuu.v : 1;
 
   // -- Cắt chữ nhật --
   const moCat = () => {
@@ -384,7 +393,7 @@ export default function ManHinhHaiLop() {
     setTiLeCat(t);
     const nen = khungNen ?? khungCat;
     if (!khungCat || !nen) return;
-    const k = t === null ? nen : khungTheoTiLe(nen, t); // luôn tính từ khung gốc, không từ khung đã thu nhỏ
+    const k = t === null ? nen : khungTheoTiLe(nen, t);
     capNhatXemTruoc(() => ({ loai: "CAT", ...k }), "cat-tile");
   };
 
@@ -422,7 +431,7 @@ export default function ManHinhHaiLop() {
     huyXemTruoc();
   };
 
-  // Chuột (và cử chỉ, bên dưới) cùng đi qua một hàm: đang vẽ bút thì nét xong được thêm vào bước xem trước
+  // Chuột (và ngón trỏ, bên dưới) cùng đi qua một hàm: đang vẽ bút thì nét xong được thêm vào bước xem trước
   const doiNet = (diem: Diem[], xong: boolean) => {
     if (dangBut) {
       if (xong) {
@@ -459,14 +468,22 @@ export default function ManHinhHaiLop() {
       khoa,
     );
 
-  // -- Phóng to/thu nhỏ vùng xem (UC03.1), không ghi vào Hoàn tác --
-  const datZoom = (v: number) =>
-    setZoomLuu({ anh: ketQua, v: Math.min(ZOOM_ANH_MAX, Math.max(1, Math.round(v * 100) / 100)) });
-
   const xacNhanVaDon = () => {
     const laVung = buocCho?.loai === "VUNG";
     xacNhan();
     if (laVung) thoatVeVung(); // ảnh đã đổi nên nét cũ hết dùng được
+  };
+
+  // -- Mở lại / xóa ảnh đã chụp trong phiên --
+  const moLaiAnh = (i: number) => {
+    const chon = daLuu[i];
+    if (!chon || dang) return;
+    huyXemTruoc(); // bỏ bản xem trước còn dở của ảnh đang chỉnh
+    khoiPhuc(chon.goc, chon.buoc, chon.conTro); // nạp lịch sử Hoàn tác/Làm lại của ảnh được mở
+    moLai(i); // đặt ảnh đó làm ảnh đang chỉnh, ảnh đang chỉnh cũ được đổi chỗ vào danh sách
+  };
+  const xoaAnhDaLuu = (i: number) => {
+    if (window.confirm("Xóa ảnh này khỏi phiên? Không thể khôi phục.")) xoaBanLuu(i);
   };
 
   // -- Vẽ bằng ngón trỏ trên ảnh kết quả: toàn khung webcam tương ứng toàn ảnh --
@@ -479,7 +496,7 @@ export default function ManHinhHaiLop() {
     butRef.current = { doiNet, w: anhHienTai?.width ?? 1, h: anhHienTai?.height ?? 1 };
   });
   useEffect(() => {
-    if (!dangBut) return;
+    if (!(dangBut || (dangVeVung && !dangXemVung))) return; // vẽ bút hoặc vẽ nét vùng cắt đều dùng ngón trỏ
     let id = 0;
     let netCuChi: Diem[] = [];
     let muot: Diem | null = null;
@@ -511,33 +528,128 @@ export default function ManHinhHaiLop() {
     };
     id = requestAnimationFrame(vong);
     return () => cancelAnimationFrame(id);
-  }, [dangBut, thongTinRef]);
+  }, [dangBut, dangVeVung, dangXemVung, thongTinRef]);
 
-  // -- Chụm hai ngón điều khiển mức phóng của ảnh kết quả (không dùng khi đang vẽ bút) --
-  const coKetQua = ketQua !== null && !dang;
-  const zoomRef = useRef<{ dat: (v: number) => void; hien: number }>({ dat: () => {}, hien: 1 });
+  // ---- F4d: ảnh sticker tải lên, sticker/khung cắt theo ngón trỏ, lệnh tay Xác nhận/Hủy ----
+  const [anhTai, setAnhTai] = useState<{ id: string; url: string }[]>([]);
+  const [loiTai, setLoiTai] = useState("");
+  const taiAnhSticker = async (e: ChangeEvent<HTMLInputElement>) => {
+    const dsTep = Array.from(e.target.files ?? []);
+    e.target.value = ""; // cho phép chọn lại cùng một tệp
+    for (const tep of dsTep) {
+      try {
+        const kq = await themAnhSticker(tep);
+        setAnhTai((ds) => [...ds, kq]);
+        setLoiTai("");
+      } catch (loi) {
+        setLoiTai(loi instanceof Error ? loi.message : "Không đọc được ảnh.");
+      }
+    }
+  };
+
+  // Sticker và khung cắt đặt tâm tại đầu ngón trỏ (cùng cách ánh xạ như bút)
+  const diChuyenRef = useRef<{
+    sticker: BuocSticker | null;
+    khung: KhungCat | null;
+    doiSticker: (s: BuocSticker) => void;
+    doiKhung: (k: KhungCat) => void;
+    w: number;
+    h: number;
+  }>({ sticker: null, khung: null, doiSticker: () => {}, doiKhung: () => {}, w: 1, h: 1 });
   useEffect(() => {
-    zoomRef.current = { dat: datZoom, hien: zoomAnh };
+    diChuyenRef.current = {
+      sticker: stickerHienTai,
+      khung: khungCat,
+      doiSticker,
+      doiKhung: doiKhungCat,
+      w: anhHienTai?.width ?? 1,
+      h: anhHienTai?.height ?? 1,
+    };
   });
+  const dangDiChuyenTay = stickerHienTai !== null || khungCat !== null;
   useEffect(() => {
-    if (!coKetQua || dangBut) return;
+    if (!dangDiChuyenTay) return;
     let id = 0;
+    let muot: Diem | null = null;
     const vong = () => {
       const tt = thongTinRef.current;
-      if (tt.diem && tt.kieu === "ZOOM") {
-        const dich = Math.min(ZOOM_ANH_MAX, Math.max(1, mucPhongTuChum(tt.doChum)));
-        const hien = zoomRef.current.hien;
-        if (Number.isFinite(dich) && Math.abs(dich - hien) > 0.03) {
-          const moi = hien + (dich - hien) * 0.15;
-          zoomRef.current.hien = moi;
-          zoomRef.current.dat(moi);
+      const d = diChuyenRef.current;
+      const dau = tt.kieu === "VE" && tt.diem ? tt.diem[8] : null;
+      if (dau && Number.isFinite(dau.x) && Number.isFinite(dau.y)) {
+        const u = LAT_GUONG ? 1 - dau.x : dau.x;
+        const tho: Diem = [Math.min(d.w, Math.max(0, u * d.w)), Math.min(d.h, Math.max(0, dau.y * d.h))];
+        const truoc = muot;
+        muot = truoc ? [truoc[0] + (tho[0] - truoc[0]) * 0.4, truoc[1] + (tho[1] - truoc[1]) * 0.4] : tho;
+        if (!truoc || Math.hypot(muot[0] - truoc[0], muot[1] - truoc[1]) >= 1) {
+          if (d.sticker) {
+            d.doiSticker({ ...d.sticker, x: muot[0], y: muot[1] });
+          } else if (d.khung) {
+            d.doiKhung({
+              ...d.khung,
+              x: Math.min(d.w - d.khung.w, Math.max(0, muot[0] - d.khung.w / 2)),
+              y: Math.min(d.h - d.khung.h, Math.max(0, muot[1] - d.khung.h / 2)),
+            });
+          }
         }
+      } else {
+        muot = null; // hạ tay: lần sau bắt đầu lại, không nhảy từ vị trí cũ
       }
       id = requestAnimationFrame(vong);
     };
     id = requestAnimationFrame(vong);
     return () => cancelAnimationFrame(id);
-  }, [coKetQua, dangBut, thongTinRef]);
+  }, [dangDiChuyenTay, thongTinRef]);
+
+  // Giơ ngón cái = Xác nhận, nắm tay = Hủy; giữ THOI_GIAN_GIU_LENH_MS; chỉ khi đang có bản xem trước
+  const lenhTrayRef = useRef<LenhDangGiu>({ loai: null, tienTrinh: 0 });
+  const hamLenhRef = useRef<{ xacNhan: () => void; huy: () => void; hoatDong: boolean }>({
+    xacNhan: () => {},
+    huy: () => {},
+    hoatDong: false,
+  });
+  useEffect(() => {
+    hamLenhRef.current = {
+      xacNhan: xacNhanVaDon,
+      huy: huyXemTruoc,
+      hoatDong: ketQua !== null && !dang && dangXem,
+    };
+  });
+  useEffect(() => {
+    let id = 0;
+    let giu: LenhTay = null;
+    let batDau = 0;
+    let lanKhop = 0;
+    let daKichHoat = false;
+    const vong = () => {
+      const now = performance.now();
+      const tt = thongTinRef.current;
+      const h = hamLenhRef.current;
+      let lenh: LenhTay = null;
+      if (h.hoatDong && tt.diem && video && video.videoHeight > 0) {
+        lenh = nhanDangLenhTay(tt.diem, video.videoWidth / video.videoHeight);
+      }
+      if (lenh !== null && lenh === giu) {
+        lanKhop = now;
+        if (!daKichHoat && now - batDau >= THOI_GIAN_GIU_LENH_MS) {
+          daKichHoat = true; // mỗi lần giữ chỉ thực hiện một lần
+          if (lenh === "XAC_NHAN") h.xacNhan();
+          else h.huy();
+        }
+      } else if (!(giu !== null && lenh === null && now - lanKhop < DUNG_SAI_MAT_LENH_MS)) {
+        giu = lenh;
+        batDau = now;
+        lanKhop = now;
+        daKichHoat = false;
+      }
+      lenhTrayRef.current = {
+        loai: h.hoatDong ? giu : null,
+        tienTrinh: giu === null ? 0 : daKichHoat ? 1 : Math.min(1, (now - batDau) / THOI_GIAN_GIU_LENH_MS),
+      };
+      id = requestAnimationFrame(vong);
+    };
+    id = requestAnimationFrame(vong);
+    return () => cancelAnimationFrame(id);
+  }, [video, thongTinRef]);
 
   const sanSang = trangThai === "SAN_SANG";
 
@@ -825,23 +937,22 @@ export default function ManHinhHaiLop() {
 
           {ketQua && !dang && (
             <div style={{ display: "flex", gap: 16, alignItems: "flex-start", flexWrap: "wrap" }}>
-              <div style={{ maxWidth: 500, maxHeight: 540, overflow: "auto" }}>
-                <CanvasTuongTac
-                  anh={anhHienThi}
-                  maxW={480 * zoomAnh}
-                  maxH={520 * zoomAnh}
-                  khungCat={khungCat}
-                  tiLe={tiLeCat}
-                  onDoiKhungCat={doiKhungCat}
-                  cheDoVe={(dangVeVung && !dangXemVung) || dangBut}
-                  net={net}
-                  khepKin={dangBut ? false : khepKin}
-                  kieuNet={dangBut ? { mau: mauBut, day: dayPx } : null}
-                  onDoiNet={doiNet}
-                  sticker={stickerHienTai}
-                  onDoiSticker={doiSticker}
-                />
-              </div>
+              <CanvasTuongTac
+                anh={anhHienThi}
+                maxW={480}
+                maxH={520}
+                khungCat={khungCat}
+                tiLe={tiLeCat}
+                onDoiKhungCat={doiKhungCat}
+                cheDoVe={(dangVeVung && !dangXemVung) || dangBut}
+                net={net}
+                khepKin={dangBut ? false : khepKin}
+                kieuNet={dangBut ? { mau: mauBut, day: dayPx } : null}
+                onDoiNet={doiNet}
+                sticker={stickerHienTai}
+                onDoiSticker={doiSticker}
+              />
+              <CameraNho video={video} thongTinRef={thongTinRef} latGuong={LAT_GUONG} lenhRef={lenhTrayRef} />
 
               <div
                 style={{
@@ -849,7 +960,7 @@ export default function ManHinhHaiLop() {
                   flexDirection: "column",
                   gap: 8,
                   minWidth: 260,
-                  position: "sticky", // luôn nằm trong tầm nhìn khi cuộn qua dải ảnh cao
+                  position: "sticky",
                   top: 8,
                   alignSelf: "flex-start",
                 }}
@@ -863,21 +974,6 @@ export default function ManHinhHaiLop() {
                   </button>
                   <button onClick={taiVe} disabled={dangXem}>
                     Tải ảnh về
-                  </button>
-                </div>
-
-                <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-                  <button onClick={() => datZoom(zoomAnh - 0.25)} disabled={zoomAnh <= 1}>
-                    −
-                  </button>
-                  <span style={{ color: "#fff", font: "13px sans-serif", minWidth: 44, textAlign: "center" }}>
-                    {Math.round(zoomAnh * 100)}%
-                  </span>
-                  <button onClick={() => datZoom(zoomAnh + 0.25)} disabled={zoomAnh >= ZOOM_ANH_MAX}>
-                    +
-                  </button>
-                  <button onClick={() => datZoom(1)} disabled={zoomAnh === 1}>
-                    1x
                   </button>
                 </div>
 
@@ -1040,6 +1136,28 @@ export default function ManHinhHaiLop() {
                         </button>
                       ))}
                     </div>
+                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", maxWidth: 300 }}>
+                      <label style={{ cursor: "pointer", border: "1px solid #888", borderRadius: 4, padding: "4px 8px" }}>
+                        Tải ảnh lên
+                        <input
+                          type="file"
+                          accept="image/png,image/jpeg,image/webp,image/gif"
+                          multiple
+                          onChange={taiAnhSticker}
+                          style={{ display: "none" }}
+                        />
+                      </label>
+                      {anhTai.map((a) => (
+                        <button key={a.id} onClick={() => chonSticker(a.id)} style={{ width: 42, height: 42, padding: 2 }}>
+                          <img src={a.url} alt="Ảnh đã tải lên" style={{ maxWidth: "100%", maxHeight: "100%" }} />
+                        </button>
+                      ))}
+                    </div>
+                    {loiTai && (
+                      <span role="alert" style={{ color: "#f66" }}>
+                        {loiTai}
+                      </span>
+                    )}
                     {stickerHienTai && (
                       <>
                         <label>
@@ -1074,28 +1192,39 @@ export default function ManHinhHaiLop() {
                 )}
 
                 {dangXem && (
-                  <div style={{ display: "flex", gap: 8 }}>
-                    <button onClick={xacNhanVaDon}>Xác nhận</button>
-                    <button onClick={huyXemTruoc}>Hủy</button>
+                  <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                    <div style={{ display: "flex", gap: 8 }}>
+                      <button onClick={xacNhanVaDon}>Xác nhận</button>
+                      <button onClick={huyXemTruoc}>Hủy</button>
+                    </div>
+                    <span style={{ color: "#fff", font: "12px sans-serif" }}>
+                      Giơ ngón cái để Xác nhận, nắm tay để Hủy (giữ 1 giây).
+                    </span>
                   </div>
                 )}
               </div>
             </div>
           )}
-                              {daLuuUrl.length > 0 && (
+          {daLuuUrl.length > 0 && (
             <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
               <div style={{ color: "#fff", font: "14px sans-serif" }}>
-                Đã chụp trước đó ({daLuuUrl.length})
+                Ảnh đã chụp trong phiên ({daLuuUrl.length})
               </div>
               <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
                 {daLuuUrl.map((url, i) => (
                   <div key={i} style={{ display: "flex", flexDirection: "column", gap: 4 }}>
                     <img
                       src={url}
-                      alt={`Kết quả cũ ${i + 1}`}
-                      style={{ height: 120, border: "1px solid #444" }}
+                      alt={`Ảnh đã chụp ${i + 1}`}
+                      style={{ maxWidth: 160, maxHeight: 360, width: "auto", height: "auto", background: "#222", border: "1px solid #444" }}
                     />
-                    <button onClick={() => taiVeCanvas(daLuu[i])}>Tải về</button>
+                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                      <button onClick={() => moLaiAnh(i)} disabled={dang || dangXem}>
+                        Chỉnh sửa
+                      </button>
+                      <button onClick={() => taiVeCanvas(daLuu[i].anh)}>Tải về</button>
+                      <button onClick={() => xoaAnhDaLuu(i)}>Xóa</button>
+                    </div>
                   </div>
                 ))}
               </div>
