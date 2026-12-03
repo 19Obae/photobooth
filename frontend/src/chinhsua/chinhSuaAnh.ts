@@ -48,7 +48,25 @@ export interface BuocSticker {
   coChu: number;
   goc: number;
 }
-export type BuocChinhSua = BuocXoay | BuocMau | BuocCat | BuocVung | BuocVe | BuocSticker;
+/** Kết quả máy xử lý: bước chỉ giữ mã tham chiếu `xl:ID` */
+export interface BuocXoaNen {
+  loai: "XOA_NEN";
+  ref: string;
+}
+export interface BuocLamNet {
+  loai: "LAM_NET";
+  ref: string;
+  amount: number;
+}
+export type BuocChinhSua =
+  | BuocXoay
+  | BuocMau
+  | BuocCat
+  | BuocVung
+  | BuocVe
+  | BuocSticker
+  | BuocXoaNen
+  | BuocLamNet;
 
 export const MAU_MAC_DINH: Omit<BuocMau, "loai"> = {
   sang: 100,
@@ -102,6 +120,38 @@ const TIEN_TO_ANH = "anh:";
 const DUNG_LUONG_TOI_DA = 5 * 1024 * 1024; // 5 MB
 const CANH_TOI_DA = 512; // thu nhỏ để nhẹ bộ nhớ
 const LOAI_ANH_CHO_PHEP = ["image/png", "image/jpeg", "image/webp", "image/gif"];
+
+export interface KetQuaMayChu {
+  canvas: HTMLCanvasElement;
+  blob: Blob;
+}
+interface MucKho extends KetQuaMayChu {
+  chuaDung: number;
+}
+const KHO_XL = new Map<string, MucKho>();
+const TIEN_TO_XL = "xl:";
+export const GIOI_HAN_XU_LY_MAY_CHU = 5;
+
+export const laBuocMayChu = (b: BuocChinhSua): b is BuocXoaNen | BuocLamNet =>
+  b.loai === "XOA_NEN" || b.loai === "LAM_NET";
+
+export function themKetQuaXL(kq: KetQuaMayChu): string {
+  const id = `${TIEN_TO_XL}${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+  KHO_XL.set(id, { ...kq, chuaDung: 0 });
+  return id;
+}
+export const layKetQuaXL = (id: string): KetQuaMayChu | undefined => KHO_XL.get(id);
+
+/** Dọn kết quả không còn được tham chiếu sau hai lần quét liên tiếp */
+export function donKhoXL(cacDanhSach: BuocChinhSua[][]): void {
+  if (KHO_XL.size === 0) return;
+  const dung = new Set<string>();
+  for (const ds of cacDanhSach) for (const b of ds) if (laBuocMayChu(b)) dung.add(b.ref);
+  for (const [id, muc] of KHO_XL) {
+    if (dung.has(id)) muc.chuaDung = 0;
+    else if (++muc.chuaDung >= 2) KHO_XL.delete(id);
+  }
+}
 
 export const laStickerAnh = (noiDung: string) => noiDung.startsWith(TIEN_TO_ANH);
 
@@ -157,6 +207,10 @@ export function laBuocVoNghia(b: BuocChinhSua, anh?: HTMLCanvasElement | null): 
       return b.net.every((n) => n.diem.length < 2);
     case "STICKER":
       return b.noiDung === "" || !(b.coChu > 0);
+    case "XOA_NEN":
+      return !layKetQuaXL(b.ref);
+    case "LAM_NET":
+      return !(b.amount > 0) || !layKetQuaXL(b.ref);
   }
 }
 
@@ -193,6 +247,11 @@ export function khungTheoTiLe(k: KhungCat, tiLe: number): KhungCat {
 
 /** Áp một bước lên ảnh nguồn, trả về canvas MỚI (không sửa canvas nguồn) */
 export function apDungBuoc(nguon: HTMLCanvasElement, buoc: BuocChinhSua): HTMLCanvasElement {
+  if (buoc.loai === "XOA_NEN" || buoc.loai === "LAM_NET") {
+    const kq = layKetQuaXL(buoc.ref);
+    return kq ? kq.canvas : nguon;
+  }
+
   if (buoc.loai === "XOAY") {
     if (!Number.isFinite(buoc.goc)) return nguon;
     const goc = ((buoc.goc % 360) + 360) % 360;

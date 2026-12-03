@@ -8,6 +8,7 @@ import { useWebcam, type TrangThaiWebcam } from "../hooks/useWebcam";
 import { useCuChi } from "../hooks/useCuChi";
 import { useChupAnh, type KieuChup } from "../hooks/useChupAnh";
 import { useChinhSua } from "../hooks/useChinhSua";
+import { useXuLyMayChu } from "../hooks/useXuLyMayChu";
 import CanvasTuongTac from "./CanvasTuongTac";
 import CameraNho from "./CameraNho";
 import {
@@ -15,10 +16,13 @@ import {
   MAU_MAC_DINH,
   MAU_BUT,
   DO_DAY_BUT,
+  GIOI_HAN_XU_LY_MAY_CHU,
   STICKER_EMOJI,
+  donKhoXL,
   laNetKhepKin,
   khungTheoTiLe,
   themAnhSticker,
+  themKetQuaXL,
   type BanLuu,
   type BuocMau,
   type BuocSticker,
@@ -173,6 +177,7 @@ export default function ManHinhHaiLop() {
 
   const {
     anhHienTai,
+    anhNen,
     anhXemTruoc,
     buocCho,
     mauHienTai,
@@ -185,6 +190,8 @@ export default function ManHinhHaiLop() {
     khoiPhuc,
     coTheHoanTac,
     coTheLamLai,
+    soBuocMayChu,
+    coNetHoacSticker,
   } = useChinhSua(ketQua);
 
   useEffect(() => {
@@ -437,11 +444,63 @@ export default function ManHinhHaiLop() {
   const net = netLuu.anh === anhHienTai ? netLuu.diem : NET_RONG; // ảnh đổi thì nét cũ không còn đúng
   const veXong = netLuu.anh === anhHienTai && netLuu.xong;
   const khepKin = useMemo(() => laNetKhepKin(net, anhHienTai), [net, anhHienTai]);
-  const dangBanKhac = dangCat || dangXemVung || dangVeVung || dangBut || dangMoSticker;
+  const dangXemMayChu = buocCho?.loai === "XOA_NEN" || buocCho?.loai === "LAM_NET";
+  const dangCheDoKhac = dangCat || dangXemVung || dangVeVung || dangBut || dangMoSticker;
+  const dangBanKhac = dangCheDoKhac || dangXemMayChu;
   const hienGoc = dangCat || (dangVeVung && !dangXemVung); // cắt/vẽ vùng: hiện ảnh chưa cắt để thao tác
   const anhHienThi = hienGoc ? anhHienTai : (anhXemTruoc ?? anhHienTai);
   const canhNho = anhHienTai ? Math.min(anhHienTai.width, anhHienTai.height) : 1;
   const dayPx = DO_DAY_BUT[dayBut].tyLe * canhNho;
+
+  // ---- Máy xử lý ảnh: xóa phông nền và làm nét ----
+  const mayXuLy = useXuLyMayChu();
+  const { dung: dungMayXuLy, xoaLoi: xoaLoiMayXuLy } = mayXuLy;
+  const dangMayXuLy = mayXuLy.dangXuLy !== null;
+  const [mucNet, setMucNet] = useState(1);
+  const ketQuaRef = useRef<HTMLCanvasElement | null>(null);
+  useEffect(() => {
+    ketQuaRef.current = ketQua;
+  });
+  useEffect(
+    () => () => {
+      dungMayXuLy();
+      xoaLoiMayXuLy();
+    },
+    [ketQua, dungMayXuLy, xoaLoiMayXuLy],
+  );
+  useEffect(() => {
+    donKhoXL([lichSu.buoc, buocCho ? [buocCho] : [], ...daLuu.map((b) => b.buoc)]);
+  }, [lichSu.buoc, buocCho, daLuu]);
+
+  const chayMayChu = async (loai: "XOA_NEN" | "LAM_NET") => {
+    const goc = ketQua;
+    if (!goc || !anhNen) return;
+    const amount = Math.round(mucNet * 10) / 10;
+    const kq = await mayXuLy.chay(loai, anhNen, amount);
+    if (!kq || ketQuaRef.current !== goc) return;
+    const ref = themKetQuaXL(kq);
+    capNhatXemTruoc(() => (loai === "XOA_NEN" ? { loai, ref } : { loai, ref, amount }), "may-chu");
+  };
+
+  const dangXemKhac = dangXem && buocCho?.loai !== "LAM_NET";
+  const lyDoKhoa =
+    mayXuLy.trangThai === "CHUA_CHAY"
+      ? "Máy xử lý chưa chạy. Hãy bật backend rồi bấm Kiểm tra lại."
+      : mayXuLy.trangThai === "KIEM_TRA"
+        ? "Đang kiểm tra máy xử lý..."
+        : dangXemKhac || dangCheDoKhac
+          ? "Hãy xác nhận hoặc hủy thao tác đang làm trước."
+          : soBuocMayChu >= GIOI_HAN_XU_LY_MAY_CHU
+            ? `Mỗi ảnh chỉ xử lý máy chủ tối đa ${GIOI_HAN_XU_LY_MAY_CHU} lần, hãy Hoàn tác bớt.`
+            : "";
+  const lyDoXoaNen =
+    lyDoKhoa ||
+    (coNetHoacSticker ? "Xóa nền cần làm trước khi dán sticker hoặc vẽ; Hoàn tác các bước đó để dùng." : "");
+  const lyDoLamNet = lyDoKhoa || (mucNet <= 0 ? "Mức 0 nghĩa là không đổi, hãy tăng mức làm nét." : "");
+  const mauTrangThai = { SAN_SANG: "#4c4", CHUA_CHAY: "#f66", KIEM_TRA: "#aaa" }[mayXuLy.trangThai];
+  const nhanTrangThai = { SAN_SANG: "sẵn sàng", CHUA_CHAY: "chưa chạy", KIEM_TRA: "đang kiểm tra" }[
+    mayXuLy.trangThai
+  ];
 
   // -- Cắt chữ nhật --
   const moCat = () => {
@@ -1076,6 +1135,10 @@ export default function ManHinhHaiLop() {
                   alignSelf: "flex-start",
                 }}
               >
+                <fieldset
+                  disabled={dangMayXuLy}
+                  style={{ border: 0, padding: 0, margin: 0, minWidth: 0, display: "flex", flexDirection: "column", gap: 8 }}
+                >
                 <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                   <button onClick={hoanTac} disabled={!coTheHoanTac}>
                     Hoàn tác
@@ -1309,10 +1372,69 @@ export default function ManHinhHaiLop() {
                   </div>
                 )}
 
+                <div style={{ display: "flex", flexDirection: "column", gap: 6, color: "#fff", font: "13px sans-serif" }}>
+                  <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                    <span>
+                      Máy xử lý: <b style={{ color: mauTrangThai }}>{nhanTrangThai}</b>
+                    </span>
+                    <button onClick={mayXuLy.kiemTraLai} disabled={mayXuLy.trangThai === "KIEM_TRA"}>
+                      Kiểm tra lại
+                    </button>
+                  </div>
+                  <button
+                    onClick={() => chayMayChu("XOA_NEN")}
+                    disabled={lyDoXoaNen !== ""}
+                    title={lyDoXoaNen}
+                    style={{ alignSelf: "flex-start" }}
+                  >
+                    Xóa phông nền
+                  </button>
+                  <label>
+                    Mức làm nét {mucNet.toFixed(1)}
+                    <input
+                      type="range"
+                      min={0}
+                      max={3}
+                      step={0.1}
+                      value={mucNet}
+                      onChange={(e) => setMucNet(Number(e.target.value))}
+                      style={{ width: "100%" }}
+                    />
+                  </label>
+                  <button
+                    onClick={() => chayMayChu("LAM_NET")}
+                    disabled={lyDoLamNet !== ""}
+                    title={lyDoLamNet}
+                    style={{ alignSelf: "flex-start" }}
+                  >
+                    Áp dụng làm nét
+                  </button>
+                  {(lyDoXoaNen || lyDoLamNet) && !dangMayXuLy && (
+                    <span style={{ color: "#fc6" }}>{lyDoXoaNen || lyDoLamNet}</span>
+                  )}
+                  {kieu !== 1 && (
+                    <span style={{ color: "#aaa" }}>
+                      Áp lên cả dải: viền trắng có thể thành trong suốt, kết quả trên dải ghép có thể kém hơn từng khung.
+                    </span>
+                  )}
+                  {mayXuLy.loi && (
+                    <span role="alert" style={{ color: "#f66" }}>
+                      {mayXuLy.loi}
+                    </span>
+                  )}
+                </div>
+
                 {dangXem && (
                   <div style={{ display: "flex", gap: 8 }}>
                     <button onClick={xacNhanVaDon}>Xác nhận</button>
                     <button onClick={huyXemTruoc}>Hủy</button>
+                  </div>
+                )}
+                </fieldset>
+                {dangMayXuLy && (
+                  <div style={{ display: "flex", gap: 8, alignItems: "center", color: "#fff", font: "13px sans-serif" }}>
+                    <span>{mayXuLy.dangXuLy === "XOA_NEN" ? "Đang xóa phông nền..." : "Đang làm nét..."}</span>
+                    <button onClick={mayXuLy.dung}>Dừng</button>
                   </div>
                 )}
               </div>
@@ -1332,7 +1454,7 @@ export default function ManHinhHaiLop() {
                       style={{ maxWidth: 160, maxHeight: 360, width: "auto", height: "auto", background: "#222", border: "1px solid #444" }}
                     />
                     <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                      <button onClick={() => moLaiAnh(i)} disabled={dang || dangXem}>
+                      <button onClick={() => moLaiAnh(i)} disabled={dang || dangXem || dangMayXuLy}>
                         Chỉnh sửa
                       </button>
                       <button onClick={() => taiVeCanvas(daLuu[i].anh)}>Tải về</button>

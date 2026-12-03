@@ -3,6 +3,7 @@ import {
   apDungBuoc,
   apDungCacBuoc,
   giongMau,
+  laBuocMayChu,
   laBuocVoNghia,
   type BuocChinhSua,
   type BuocMau,
@@ -52,6 +53,14 @@ export function useChinhSua(anhGoc: HTMLCanvasElement | null) {
   const anhHienTai = useMemo(
     () => (anhNen ? (mauHienTai ? apDungBuoc(anhNen, mauHienTai) : anhNen) : null),
     [anhNen, mauHienTai],
+  );
+  const soBuocMayChu = useMemo(
+    () => buocDangDung.filter(laBuocMayChu).length,
+    [buocDangDung],
+  );
+  const coNetHoacSticker = useMemo(
+    () => buocDangDung.some((b) => b.loai === "VE" || b.loai === "STICKER"),
+    [buocDangDung],
   );
 
   const anhXemTruoc = useMemo(() => {
@@ -133,6 +142,7 @@ export function useChinhSua(anhGoc: HTMLCanvasElement | null) {
   };
 
   return {
+    anhNen,
     anhHienTai,
     anhXemTruoc,
     buocCho,
@@ -146,5 +156,7 @@ export function useChinhSua(anhGoc: HTMLCanvasElement | null) {
     khoiPhuc,
     coTheHoanTac: choHopLe !== null || conTro > 0,
     coTheLamLai: hopLe && conTro < luu.buoc.length,
+    soBuocMayChu,
+    coNetHoacSticker,
   };
 }
