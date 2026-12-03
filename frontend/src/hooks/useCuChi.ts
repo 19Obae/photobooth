@@ -16,12 +16,16 @@ import {
 
 export type TrangThaiAI = "DANG_TAI" | "SAN_SANG" | "LOI";
 
+const DAO_NHAN_TAY = true; // webcam không lật gương nên nhãn Left/Right của MediaPipe bị đảo; nếu camera nhỏ hiện ngược thì đổi thành false
+const NGUONG_TIN_CAY_NHAN_TAY = 0.6; // chỉ tin nhãn tay trái/phải khi mô hình đủ chắc chắn
+
 /** Dữ liệu đổi mỗi khung hình: để trong ref, KHÔNG dùng state */
 export interface ThongTinTay {
   diem: NormalizedLandmark[] | null;
   kieu: KieuCuChi;
   tienTrinh: number;
   doChum: number; // độ chụm toàn bàn tay (dùng cho zoom), mặc định 1
+  tayTrai: boolean | null; // true = bàn tay trái của người dùng, null = chưa xác định
 }
 
 const layTuyChon = (c: CauHinhCuChi): TuyChonST1 => ({
@@ -48,6 +52,7 @@ export function useCuChi(
     kieu: "KHONG",
     tienTrinh: 0,
     doChum: 1,
+    tayTrai: null,
   });
   const cbRef = useRef(onLenhChup);
   const cbKieuRef = useRef(onChonKieu); // MỚI
@@ -66,6 +71,7 @@ export function useCuChi(
     let idLap = 0;
     let lanCuoi = -1;
     let demAI = 0;
+    let nhanTayOnDinh: boolean | null = null; // nhãn tay trái/phải đã ổn định (khung theo dõi điểm 0 giữ nhãn cũ)
     let mocAI = performance.now();
     const coRVFC = "requestVideoFrameCallback" in video;
     const may = new MayTrangThaiST1(layTuyChon(cauHinhRef.current));
@@ -106,7 +112,15 @@ export function useCuChi(
           const cfg = cauHinhRef.current;
           const tyLe = video.videoWidth / video.videoHeight;
 
-          const diem = landmarker.detectForVideo(video, tm).landmarks[0] ?? null;
+          const kq = landmarker.detectForVideo(video, tm);
+          const diem = kq.landmarks[0] ?? null;
+          const nhan = kq.handedness?.[0]?.[0];
+          if (!diem) {
+            nhanTayOnDinh = null;
+          } else if (nhan && nhan.score >= NGUONG_TIN_CAY_NHAN_TAY) {
+            const laTrai = nhan.categoryName === "Left";
+            nhanTayOnDinh = DAO_NHAN_TAY ? !laTrai : laTrai;
+          }
           const kieu: KieuCuChi = diem ? phanLoaiCuChi(diem, tyLe) : "KHONG";
 
           // MỚI: 3 hoặc 4 ngón là lệnh chọn kiểu, không tính là zoom/vẽ/chụp
@@ -130,6 +144,7 @@ export function useCuChi(
             kieu: kieuDung,
             tienTrinh: may.tienTrinh,
             doChum: diem ? tinhDoChumToanBan(diem, tyLe) : 1,
+            tayTrai: nhanTayOnDinh,
           };
 
           setTrangThaiST1(may.trangThai);

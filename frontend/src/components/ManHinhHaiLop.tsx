@@ -200,8 +200,11 @@ export default function ManHinhHaiLop() {
   useEffect(() => {
     dangSuaAnhRef.current = ketQua !== null && !dang;
   }, [ketQua, dang]);
-  // ST1 phát lệnh chụp (V-sign) hoặc nút bấm đều bắt đầu một phiên chụp
-  const phatLenhChup = useCallback(() => batChup(), [batChup]);
+  // Cử chỉ chụp (chữ V) bị bỏ qua khi đang chỉnh sửa ảnh kết quả, tránh chụp nhầm; chụp lại bằng nút "Chụp (nút)"
+  const phatLenhChup = useCallback(() => {
+    if (ketQua !== null && !dang) return;
+    batChup();
+  }, [batChup, ketQua, dang]);
   // Cử chỉ 3 hoặc 4 ngón đổi kiểu chụp: chỉ khi chưa chụp gì để không làm mất ảnh đang có
   const [thongBaoKieu, setThongBaoKieu] = useState("");
   const choPhepDoiKieu = !dang && ketQua === null && !khung.some((f) => f !== null);
@@ -352,6 +355,12 @@ export default function ManHinhHaiLop() {
     netRef.current = [];
     netHienTaiRef.current = null;
     netChuotRef.current = null;
+  };
+  // Bỏ nét vẽ gần nhất (lúc chụp)
+  const hoanTacNetVeCap = () => {
+    const net = netRef.current.pop();
+    if (net && netHienTaiRef.current === net) netHienTaiRef.current = null;
+    if (net && netChuotRef.current === net) netChuotRef.current = null;
   };
 
   const veTienTrinh = (ctx: Context, shape: KShape) => {
@@ -604,7 +613,9 @@ export default function ManHinhHaiLop() {
     }
   };
 
-  // Sticker và khung cắt đặt tâm tại đầu ngón trỏ; chụm/mở tay đổi cỡ sticker (không phóng ảnh)
+  // Sticker/khung cắt theo ngón trỏ. Riêng sticker (bàn tay mở, dịch ngang trên màn hình):
+  // tay trái trái = nhỏ lại, phải = to ra; tay phải trái = xoay ngược chiều kim đồng hồ, phải = xoay thuận chiều.
+  const [daoTay, setDaoTay] = useState(true); // đảo nhãn tay trái/phải của MediaPipe nếu nhận dạng ngược
   const diChuyenRef = useRef<{
     sticker: BuocSticker | null;
     khung: KhungCat | null;
@@ -612,7 +623,8 @@ export default function ManHinhHaiLop() {
     doiKhung: (k: KhungCat) => void;
     w: number;
     h: number;
-  }>({ sticker: null, khung: null, doiSticker: () => {}, doiKhung: () => {}, w: 1, h: 1 });
+    daoTay: boolean;
+  }>({ sticker: null, khung: null, doiSticker: () => {}, doiKhung: () => {}, w: 1, h: 1, daoTay: true });
   useEffect(() => {
     diChuyenRef.current = {
       sticker: stickerHienTai,
@@ -621,62 +633,78 @@ export default function ManHinhHaiLop() {
       doiKhung: doiKhungCat,
       w: anhHienTai?.width ?? 1,
       h: anhHienTai?.height ?? 1,
+      daoTay,
     };
   });
   const dangDiChuyenTay = stickerHienTai !== null || khungCat !== null;
   useEffect(() => {
     if (!dangDiChuyenTay) return;
+    const HE_SO_DOI_CO = 3; // dịch tay 1/3 chiều ngang màn hình ≈ cỡ nhân/chia e (khoảng 2,7 lần)
+    const DO_MOI_MAN_HINH = 540; // dịch tay 1/3 chiều ngang màn hình ≈ xoay 180°
+    const wrap180 = (a: number) => ((((a + 180) % 360) + 360) % 360) - 180;
     let id = 0;
-    let muot: Diem | null = null;
-    // Đổi cỡ: nhớ mức chụm và cỡ lúc bắt đầu chụm để co giãn theo tỉ lệ, cỡ không nhảy đột ngột
-    let chumDau = 0;
+    let muot: Diem | null = null; // đầu ngón trỏ đã làm mượt
+    let tayDangDung: "TRAI" | "PHAI" | null = null;
+    let xDau = 0; // vị trí ngang bàn tay lúc bắt đầu (0..1 trên màn hình đã lật gương)
+    let xMuot = 0;
     let coChuDau = 0;
-    let coChuMuot = 0;
+    let gocDau = 0;
     const vong = () => {
       const tt = thongTinRef.current;
       const d = diChuyenRef.current;
+      const laTrai = tt.tayTrai === null ? null : d.daoTay ? !tt.tayTrai : tt.tayTrai;
+      const taySticker = d.sticker !== null && tt.diem !== null && tt.kieu === "ZOOM" && laTrai !== null;
 
-      // 1) Ngón trỏ: di chuyển sticker hoặc khung cắt
-      const dau = tt.kieu === "VE" && tt.diem ? tt.diem[8] : null;
-      if (dau && Number.isFinite(dau.x) && Number.isFinite(dau.y)) {
-        const u = LAT_GUONG ? 1 - dau.x : dau.x;
-        const tho: Diem = [Math.min(d.w, Math.max(0, u * d.w)), Math.min(d.h, Math.max(0, dau.y * d.h))];
-        const truoc = muot;
-        muot = truoc ? [truoc[0] + (tho[0] - truoc[0]) * 0.4, truoc[1] + (tho[1] - truoc[1]) * 0.4] : tho;
-        if (!truoc || Math.hypot(muot[0] - truoc[0], muot[1] - truoc[1]) >= 1) {
-          if (d.sticker) {
-            d.doiSticker({ ...d.sticker, x: muot[0], y: muot[1] });
-          } else if (d.khung) {
-            d.doiKhung({
-              ...d.khung,
-              x: Math.min(d.w - d.khung.w, Math.max(0, muot[0] - d.khung.w / 2)),
-              y: Math.min(d.h - d.khung.h, Math.max(0, muot[1] - d.khung.h / 2)),
-            });
-          }
-        }
-      } else {
-        muot = null; // hạ tay: lần sau bắt đầu lại, không nhảy từ vị trí cũ
-      }
-
-      // 2) Chụm / mở tay (cử chỉ ZOOM): chỉ đổi cỡ sticker đang dán
-      const laChum = d.sticker !== null && tt.kieu === "ZOOM" && tt.diem !== null;
-      if (laChum && d.sticker) {
-        const chum = mucPhongTuChum(tt.doChum);
-        if (Number.isFinite(chum) && chum > 0) {
-          if (chumDau === 0) {
-            chumDau = chum;
+      if (taySticker && tt.diem && d.sticker) {
+        // Bàn tay mở: lấy vị trí ngang của gốc ngón giữa làm tâm bàn tay
+        const tam = tt.diem[9];
+        const u = LAT_GUONG ? 1 - tam.x : tam.x;
+        if (Number.isFinite(u)) {
+          const tay = laTrai ? "TRAI" : "PHAI";
+          if (tayDangDung !== tay) {
+            // bắt đầu (hoặc đổi tay): lấy mốc để không bị nhảy
+            tayDangDung = tay;
+            xDau = u;
+            xMuot = u;
             coChuDau = d.sticker.coChu;
-            coChuMuot = coChuDau;
+            gocDau = d.sticker.goc;
           }
-          const canh = Math.min(d.w, d.h);
-          const dich = Math.min(canh * 0.6, Math.max(canh * 0.05, coChuDau * (chum / chumDau)));
-          coChuMuot += (dich - coChuMuot) * 0.2;
-          if (Math.abs(coChuMuot - d.sticker.coChu) >= 1) {
-            d.doiSticker({ ...d.sticker, coChu: coChuMuot });
+          xMuot += (u - xMuot) * 0.4;
+          const dx = xMuot - xDau; // dương = tay dịch sang phải trên màn hình
+          if (tay === "TRAI") {
+            const canh = Math.min(d.w, d.h);
+            const dich = Math.min(canh * 0.6, Math.max(canh * 0.05, coChuDau * Math.exp(dx * HE_SO_DOI_CO)));
+            if (Math.abs(dich - d.sticker.coChu) >= 1) d.doiSticker({ ...d.sticker, coChu: dich });
+          } else {
+            const gocMoi = wrap180(gocDau + dx * DO_MOI_MAN_HINH);
+            if (Math.abs(gocMoi - d.sticker.goc) >= 0.5) d.doiSticker({ ...d.sticker, goc: gocMoi });
           }
         }
+        muot = null;
       } else {
-        chumDau = 0; // thôi chụm: lần chụm sau tính lại từ cỡ hiện tại
+        tayDangDung = null;
+
+        // Ngón trỏ: di chuyển sticker hoặc khung cắt
+        const dau = tt.kieu === "VE" && tt.diem ? tt.diem[8] : null;
+        if (dau && Number.isFinite(dau.x) && Number.isFinite(dau.y)) {
+          const u = LAT_GUONG ? 1 - dau.x : dau.x;
+          const tho: Diem = [Math.min(d.w, Math.max(0, u * d.w)), Math.min(d.h, Math.max(0, dau.y * d.h))];
+          const truoc = muot;
+          muot = truoc ? [truoc[0] + (tho[0] - truoc[0]) * 0.4, truoc[1] + (tho[1] - truoc[1]) * 0.4] : tho;
+          if (!truoc || Math.hypot(muot[0] - truoc[0], muot[1] - truoc[1]) >= 1) {
+            if (d.sticker) {
+              d.doiSticker({ ...d.sticker, x: muot[0], y: muot[1] });
+            } else if (d.khung) {
+              d.doiKhung({
+                ...d.khung,
+                x: Math.min(d.w - d.khung.w, Math.max(0, muot[0] - d.khung.w / 2)),
+                y: Math.min(d.h - d.khung.h, Math.max(0, muot[1] - d.khung.h / 2)),
+              });
+            }
+          }
+        } else {
+          muot = null; // hạ tay: lần sau bắt đầu lại, không nhảy từ vị trí cũ
+        }
       }
 
       id = requestAnimationFrame(vong);
@@ -978,6 +1006,7 @@ export default function ManHinhHaiLop() {
               <button onClick={() => setButChuot((b) => !b)} style={{ fontWeight: butChuot ? 700 : 400 }}>
                 Bút chuột: {butChuot ? "Bật" : "Tắt"}
               </button>
+              <button onClick={hoanTacNetVeCap}>Hoàn tác nét</button>
               <button onClick={xoaNetVeCap}>Xóa nét vẽ</button>
             </div>
           )}
@@ -1028,7 +1057,13 @@ export default function ManHinhHaiLop() {
                 sticker={stickerHienTai}
                 onDoiSticker={doiSticker}
               />
-              <CameraNho video={video} thongTinRef={thongTinRef} latGuong={LAT_GUONG} />
+              <CameraNho
+                video={video}
+                thongTinRef={thongTinRef}
+                latGuong={LAT_GUONG}
+                daoTay={daoTay}
+                cheDoSticker={stickerHienTai !== null}
+              />
 
               <div
                 style={{
@@ -1261,9 +1296,13 @@ export default function ManHinhHaiLop() {
                       </>
                     )}
                     <span>
-                      Chọn sticker, kéo trên ảnh hoặc dùng ngón trỏ để di chuyển, chụm/mở tay để đổi cỡ, rồi Xác nhận. Chọn
-                      tiếp để dán thêm.
+                      Ngón trỏ: di chuyển sticker. Bàn tay trái (mở tay): dịch sang phải = to dần, sang trái = nhỏ dần. Bàn
+                      tay phải (mở tay): dịch sang phải = xoay theo chiều kim đồng hồ, sang trái = ngược chiều. Rồi Xác nhận;
+                      chọn tiếp để dán thêm.
                     </span>
+                    <button onClick={() => setDaoTay((v) => !v)} style={{ alignSelf: "flex-start" }}>
+                      Đảo tay trái/phải
+                    </button>
                     <button onClick={thoatSticker} style={{ alignSelf: "flex-start" }}>
                       Thoát
                     </button>

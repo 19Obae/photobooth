@@ -30,10 +30,12 @@ interface Props {
   video: HTMLVideoElement | null;
   thongTinRef: RefObject<ThongTinTay>;
   latGuong: boolean;
+  daoTay: boolean; // đảo nhãn tay trái/phải nếu nhận dạng bị ngược
+  cheDoSticker: boolean; // đang đặt sticker: hiện việc tay đang làm
 }
 
-/** Camera nhỏ + khung xương + tên cử chỉ, để vừa chỉnh sửa vừa theo dõi nhận diện */
-export default function CameraNho({ video, thongTinRef, latGuong }: Props) {
+/** Camera nhỏ + khung xương + tay trái/phải + việc đang làm, để vừa chỉnh sửa vừa theo dõi nhận diện */
+export default function CameraNho({ video, thongTinRef, latGuong, daoTay, cheDoSticker }: Props) {
   const ref = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -56,6 +58,7 @@ export default function CameraNho({ video, thongTinRef, latGuong }: Props) {
 
       const tt = thongTinRef.current;
       const diem = tt.diem;
+      const laTrai = tt.tayTrai === null ? null : daoTay ? !tt.tayTrai : tt.tayTrai;
       const mau = MAU_CU_CHI[tt.kieu] ?? "#00ff88";
       if (diem && diem.length >= 21) {
         const x = (i: number) => (latGuong ? 1 - diem[i].x : diem[i].x) * RONG;
@@ -76,20 +79,21 @@ export default function CameraNho({ video, thongTinRef, latGuong }: Props) {
         }
       }
 
+      const tenTay = laTrai === null ? "Tay ?" : laTrai ? "Tay trái" : "Tay phải";
+      let viec = NHAN_CU_CHI[tt.kieu] ?? "—";
+      if (cheDoSticker && tt.kieu === "ZOOM" && laTrai !== null) {
+        viec = laTrai ? "đổi cỡ sticker (dịch trái/phải)" : "xoay sticker (dịch trái/phải)";
+      }
       ctx.fillStyle = "rgba(0,0,0,0.65)";
       ctx.fillRect(0, CAO - 22, RONG, 22);
       ctx.fillStyle = "#fff";
       ctx.font = "13px sans-serif";
-      ctx.fillText(
-        diem ? `Cử chỉ: ${NHAN_CU_CHI[tt.kieu] ?? "—"}` : "Chưa thấy bàn tay",
-        8,
-        CAO - 7,
-      );
+      ctx.fillText(diem ? `${tenTay} · ${viec}` : "Chưa thấy bàn tay", 8, CAO - 7);
       id = requestAnimationFrame(ve);
     };
     id = requestAnimationFrame(ve);
     return () => cancelAnimationFrame(id);
-  }, [video, thongTinRef, latGuong]);
+  }, [video, thongTinRef, latGuong, daoTay, cheDoSticker]);
 
   return (
     <canvas
