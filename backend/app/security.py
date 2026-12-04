@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.config import cau_hinh
 from app.db import get_db
-from app.models import NguoiDung
+from app.models import MaVaiTro, NguoiDung
 
 _bam = PasswordHasher()
 # Băm giả để thời gian phản hồi giống nhau dù email có tồn tại hay không (chống dò email)
@@ -64,4 +64,10 @@ def lay_nguoi_dung_hien_tai(
     nguoi_dung = db.get(NguoiDung, ma) if isinstance(ma, str) else None
     if nguoi_dung is None or nguoi_dung.bi_khoa:
         raise _loi_401("Tài khoản không còn hiệu lực.")
+    return nguoi_dung
+
+
+def lay_admin_hien_tai(nguoi_dung: NguoiDung = Depends(lay_nguoi_dung_hien_tai)) -> NguoiDung:
+    if nguoi_dung.ma_vai_tro != MaVaiTro.ADMIN.value:
+        raise HTTPException(403, "Bạn không có quyền quản trị.")
     return nguoi_dung

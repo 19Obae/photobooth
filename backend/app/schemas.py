@@ -54,3 +54,18 @@ class AnhOut(BaseModel):
     thoi_gian_chup: ThoiGianUTC
     ma_trang_thai: str
     dong_y_luu_rieng_tu: bool
+
+
+class NguoiDungQuanTriOut(NguoiDungOut):
+    bi_khoa: bool
+    so_anh: int
+    lan_dang_nhap_cuoi: ThoiGianUTC | None = None
+
+
+class DanhSachTaiKhoanOut(BaseModel):
+    tong: int
+    muc: list[NguoiDungQuanTriOut]
+
+
+class DoiKhoaIn(BaseModel):
+    bi_khoa: bool

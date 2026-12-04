@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse
 
 from app.config import cau_hinh
 from app.khoi_tao import khoi_tao_csdl
-from app.routers import auth, photos, xu_ly_anh
+from app.routers import admin_tai_khoan, auth, photos, xu_ly_anh
 
 log = logging.getLogger(__name__)
 
@@ -34,6 +34,7 @@ app.add_middleware(
 app.include_router(xu_ly_anh.router)
 app.include_router(auth.router)
 app.include_router(photos.router)
+app.include_router(admin_tai_khoan.router)
 
 
 _NHAN_TRUONG = {
@@ -45,6 +46,8 @@ _NHAN_TRUONG = {
     "anh_chinh_sua": "thiếu ảnh chỉnh sửa",
     "anh_goc": "thiếu ảnh gốc",
     "con_tro": "vị trí lịch sử không hợp lệ",
+    "q": "từ khóa tìm kiếm tối đa 100 ký tự",
+    "bi_khoa": "thiếu trạng thái khóa",
 }
 
 

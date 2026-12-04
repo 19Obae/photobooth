@@ -3,9 +3,10 @@ import { useXacThuc } from "../hooks/useXacThuc";
 interface Props {
   onDangNhap: () => void;
   onThuVien: () => void;
+  onQuanTri: () => void;
 }
 
-export default function ThanhTaiKhoan({ onDangNhap, onThuVien }: Props) {
+export default function ThanhTaiKhoan({ onDangNhap, onThuVien, onQuanTri }: Props) {
   const { nguoiDung, dangKhoiPhuc, phienHetHan, dangXuat } = useXacThuc();
   return (
     <div
@@ -32,6 +33,7 @@ export default function ThanhTaiKhoan({ onDangNhap, onThuVien }: Props) {
             Xin chào, <b>{nguoiDung.ho_ten}</b>
           </span>
           <button onClick={onThuVien}>Thư viện của tôi</button>
+          {nguoiDung.ma_vai_tro === "ADMIN" && <button onClick={onQuanTri}>Quản trị</button>}
           <button onClick={dangXuat}>Đăng xuất</button>
         </>
       ) : (

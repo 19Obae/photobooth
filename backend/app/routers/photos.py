@@ -11,12 +11,11 @@ from PIL import Image
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.config import cau_hinh
 from app.db import get_db
 from app.models import Anh, BuocChinhSua, LichSuChinhSua, MaLoaiThaoTac, MaTrangThaiAnh, NguoiDung, ma_moi
 from app.schemas import AnhOut
 from app.security import lay_nguoi_dung_hien_tai
-from app.tien_ich_anh import doc_tep_anh
+from app.tien_ich_anh import doc_tep_anh, duong_dan_an_toan, goc_luu_tru
 
 log = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/photos", tags=["Thư viện ảnh"])
@@ -38,18 +37,6 @@ LOAI_THAO_TAC = {
     "LAM_NET": MaLoaiThaoTac.LAM_NET_ANH.value,
 }
 _DA_LUU = MaTrangThaiAnh.DA_LUU.value
-
-
-def _goc_luu_tru() -> Path:
-    return Path(cau_hinh.STORAGE_DIR).resolve()
-
-
-def _duong_dan_an_toan(tuong_doi: str) -> Path:
-    goc = _goc_luu_tru()
-    duong_dan = (goc / tuong_doi).resolve()
-    if not duong_dan.is_relative_to(goc):  # chặn path traversal
-        raise HTTPException(404, "Không tìm thấy ảnh.")
-    return duong_dan
 
 
 def _doc_danh_sach_buoc(chuoi: str) -> list[dict]:
@@ -93,11 +80,11 @@ def _luu_dong_bo(db: Session, nguoi_dung: NguoiDung, anh_cs_in, anh_goc_in, danh
     }
     da_ghi: list[Path] = []
     try:
-        (_goc_luu_tru() / thu_muc).mkdir(parents=True, exist_ok=True)
+        (goc_luu_tru() / thu_muc).mkdir(parents=True, exist_ok=True)
         nho = cs.copy()
         nho.thumbnail((CANH_ANH_NHO, CANH_ANH_NHO), Image.Resampling.LANCZOS)
         for khoa, anh in (("goc", goc), ("cs", cs), ("nho", nho)):
-            duong_dan = _duong_dan_an_toan(tuong_doi[khoa])
+            duong_dan = duong_dan_an_toan(tuong_doi[khoa])
             anh.save(duong_dan, "PNG")
             da_ghi.append(duong_dan)
         ban_ghi = Anh(
@@ -194,7 +181,7 @@ def lay_tep_anh(
         "goc": anh.duong_dan_anh_goc,
         "nho": _duong_dan_nho(anh),
     }[loai]
-    duong_dan = _duong_dan_an_toan(tuong_doi)
+    duong_dan = duong_dan_an_toan(tuong_doi)
     if not duong_dan.is_file():
         raise HTTPException(404, "Tệp ảnh không còn tồn tại.")
     return FileResponse(duong_dan, media_type="image/png", headers={"Cache-Control": "private, max-age=3600"})
@@ -212,7 +199,7 @@ def xoa_anh(
     db.commit()
     for tuong_doi in cac_tep:
         try:
-            _duong_dan_an_toan(tuong_doi).unlink(missing_ok=True)
+            duong_dan_an_toan(tuong_doi).unlink(missing_ok=True)
         except OSError:
             log.warning("Không xóa được tệp %s", tuong_doi)
     return Response(status_code=204)

@@ -72,7 +72,7 @@ async function loiTuPhanHoi(res: Response, duongDan: string, coToken: boolean): 
 }
 
 interface TuyChon {
-  method?: "GET" | "POST" | "DELETE";
+  method?: "GET" | "POST" | "PUT" | "DELETE";
   json?: unknown;
   form?: FormData;
   hanMs?: number;

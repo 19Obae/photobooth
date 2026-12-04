@@ -1,4 +1,5 @@
 import io
+from pathlib import Path
 
 from fastapi import HTTPException, UploadFile
 from PIL import Image, UnidentifiedImageError
@@ -7,6 +8,18 @@ from app.config import cau_hinh
 
 CANH_TOI_DA = 4096  # px mỗi cạnh
 DINH_DANG_CHO_PHEP = {"PNG", "JPEG", "WEBP"}
+
+
+def goc_luu_tru() -> Path:
+    return Path(cau_hinh.STORAGE_DIR).resolve()
+
+
+def duong_dan_an_toan(tuong_doi: str) -> Path:
+    goc = goc_luu_tru()
+    duong_dan = (goc / tuong_doi).resolve()
+    if not duong_dan.is_relative_to(goc):
+        raise HTTPException(404, "Không tìm thấy ảnh.")
+    return duong_dan
 
 
 async def doc_tep_anh(tep: UploadFile) -> Image.Image:

@@ -3,11 +3,12 @@ import { useEffect, type ReactNode } from "react";
 interface Props {
   tieuDe: string;
   onDong: () => void; // phải ổn định (useCallback)
+  doRong?: number;
   children: ReactNode;
 }
 
 /** Lớp phủ toàn màn hình; màn chụp bên dưới vẫn được giữ nguyên, không mất ảnh trong phiên */
-export default function LopPhu({ tieuDe, onDong, children }: Props) {
+export default function LopPhu({ tieuDe, onDong, doRong = 960, children }: Props) {
   useEffect(() => {
     const khiNhanPhim = (e: KeyboardEvent) => {
       if (e.key === "Escape") onDong();
@@ -34,7 +35,7 @@ export default function LopPhu({ tieuDe, onDong, children }: Props) {
         font: "14px sans-serif",
       }}
     >
-      <div style={{ width: "100%", maxWidth: 960 }}>
+      <div style={{ width: "100%", maxWidth: doRong }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
           <h2 style={{ margin: 0, font: "600 18px sans-serif" }}>{tieuDe}</h2>
           <button onClick={onDong}>Đóng (Esc)</button>
