@@ -22,6 +22,8 @@ const THONG_DIEP_HTTP: Record<number, string> = {
   413: "Ảnh quá lớn, máy xử lý không nhận (tối đa 10 MB).",
   415: "Máy xử lý chỉ nhận ảnh PNG, JPEG hoặc WEBP.",
   422: "Yêu cầu không hợp lệ (thiếu ảnh hoặc mức làm nét ngoài khoảng 0–3).",
+  404: "Máy xử lý chưa có chức năng này (backend chưa cập nhật).",
+  405: "Máy xử lý chưa có chức năng này (backend chưa cập nhật).",
   503: "Máy xử lý đang khởi động, hãy thử lại sau ít giây.",
   504: "Máy xử lý phản hồi quá chậm.",
 };
@@ -37,7 +39,8 @@ async function loiTuPhanHoi(res: Response): Promise<LoiMayXuLy> {
   const macDinh =
     THONG_DIEP_HTTP[res.status] ??
     (res.status >= 500 ? "Máy xử lý gặp lỗi nội bộ, hãy thử lại." : `Máy xử lý từ chối yêu cầu (mã ${res.status}).`);
-  return new LoiMayXuLy(res.status >= 500 ? "MAY_LOI" : "ANH_LOI", detail ?? macDinh);
+  const uuTienMacDinh = res.status === 404 || res.status === 405;
+  return new LoiMayXuLy(res.status >= 500 ? "MAY_LOI" : "ANH_LOI", (uuTienMacDinh ? null : detail) ?? macDinh);
 }
 
 /** Một request có hạn chót + hủy từ người dùng; hạn chót bao cả lúc đọc thân phản hồi */
