@@ -53,7 +53,10 @@ async def loi_du_lieu(_: Request, loi: RequestValidationError):
     cac_y: list[str] = []
     for e in loi.errors():
         ten = str(e["loc"][-1]) if e.get("loc") else ""
-        y = _NHAN_TRUONG.get(ten, "dữ liệu không hợp lệ")
+        if e.get("type") == "missing":
+            y = f"thiếu trường '{ten}'"
+        else:
+            y = _NHAN_TRUONG.get(ten, "dữ liệu không hợp lệ")
         if y not in cac_y:
             cac_y.append(y)
     return JSONResponse(

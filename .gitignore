@@ -9,9 +9,9 @@ venv/
 __pycache__/
 *.pyc
 
-# Dữ liệu người dùng
-storage/*
-!storage/.gitkeep
+# Dữ liệu người dùng 
+**/storage/*
+!**/storage/.gitkeep
 *.db
 
 # Frontend
