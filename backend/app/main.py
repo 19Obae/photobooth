@@ -1,4 +1,5 @@
 from contextlib import asynccontextmanager
+import logging
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
@@ -8,13 +9,15 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.config import cau_hinh
-from app.routers import xu_ly_anh
+from app.khoi_tao import khoi_tao_csdl
+from app.routers import auth, photos, xu_ly_anh
 
+log = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def vong_doi(app: FastAPI):
-    # Tạo thư mục lưu trữ trước khi nạp model Rembg 1 lần.
     Path(cau_hinh.STORAGE_DIR).mkdir(parents=True, exist_ok=True)
+    await run_in_threadpool(khoi_tao_csdl)
     await run_in_threadpool(xu_ly_anh.nap_mo_hinh)
     yield
 
@@ -29,21 +32,39 @@ app.add_middleware(
 )
 
 app.include_router(xu_ly_anh.router)
+app.include_router(auth.router)
+app.include_router(photos.router)
 
 
-# Lỗi thống nhất dạng {"detail": "..."} bằng tiếng Việt
+_NHAN_TRUONG = {
+    "file": "thiếu tệp ảnh",
+    "amount": "mức làm nét phải từ 0 đến 3",
+    "email": "email không hợp lệ",
+    "mat_khau": "mật khẩu phải từ 8 đến 128 ký tự",
+    "ho_ten": "họ tên phải từ 1 đến 100 ký tự",
+    "anh_chinh_sua": "thiếu ảnh chỉnh sửa",
+    "anh_goc": "thiếu ảnh gốc",
+    "con_tro": "vị trí lịch sử không hợp lệ",
+}
+
+
 @app.exception_handler(RequestValidationError)
-async def loi_du_lieu(_: Request, __: RequestValidationError):
+async def loi_du_lieu(_: Request, loi: RequestValidationError):
+    cac_y: list[str] = []
+    for e in loi.errors():
+        ten = str(e["loc"][-1]) if e.get("loc") else ""
+        y = _NHAN_TRUONG.get(ten, "dữ liệu không hợp lệ")
+        if y not in cac_y:
+            cac_y.append(y)
     return JSONResponse(
         status_code=422,
-        content={
-            "detail": "Yêu cầu không hợp lệ: thiếu tệp ảnh hoặc mức làm nét ngoài khoảng 0–3."
-        },
+        content={"detail": "Yêu cầu không hợp lệ: " + "; ".join(cac_y) + "."},
     )
 
 
 @app.exception_handler(Exception)
-async def loi_he_thong(_: Request, __: Exception):
+async def loi_he_thong(_: Request, loi: Exception):
+    log.exception("Lỗi hệ thống khi xử lý yêu cầu", exc_info=loi)
     return JSONResponse(status_code=500, content={"detail": "Lỗi hệ thống, vui lòng thử lại."})
 
 

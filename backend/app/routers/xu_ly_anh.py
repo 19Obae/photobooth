@@ -8,15 +8,13 @@ import numpy as np
 from fastapi import APIRouter, File, HTTPException, Query, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import Response
-from PIL import Image, UnidentifiedImageError
+from PIL import Image
 from rembg import new_session, remove
+
+from app.tien_ich_anh import doc_tep_anh
 
 log = logging.getLogger(__name__)
 router = APIRouter(prefix="/api", tags=["Xử lý ảnh"])
-
-DUNG_LUONG_TOI_DA = 10 * 1024 * 1024  # 10 MB
-CANH_TOI_DA = 4096  # px mỗi cạnh
-DINH_DANG_CHO_PHEP = {"PNG", "JPEG", "WEBP"}
 
 _phien_rembg = None  # nạp 1 lần lúc khởi động
 _gioi_han_dong_thoi = asyncio.Semaphore(2)  # tối đa 2 ảnh xử lý cùng lúc
@@ -34,21 +32,7 @@ def san_sang() -> bool:
 
 
 async def _doc_anh(tep: UploadFile) -> Image.Image:
-    du_lieu = await tep.read(DUNG_LUONG_TOI_DA + 1)
-    if len(du_lieu) > DUNG_LUONG_TOI_DA:
-        raise HTTPException(413, "Ảnh quá lớn, tối đa 10 MB.")
-    if not du_lieu:
-        raise HTTPException(400, "Tệp ảnh rỗng.")
-    try:
-        anh = Image.open(io.BytesIO(du_lieu))  # đọc lười: chưa giải mã toàn bộ
-        dinh_dang = anh.format
-        rong, cao = anh.size
-    except (UnidentifiedImageError, OSError):
-        raise HTTPException(400, "Ảnh bị hỏng hoặc không đọc được.")
-    if dinh_dang not in DINH_DANG_CHO_PHEP:
-        raise HTTPException(415, "Chỉ nhận ảnh PNG, JPEG hoặc WEBP.")
-    if max(rong, cao) > CANH_TOI_DA:
-        raise HTTPException(413, f"Ảnh quá lớn, tối đa {CANH_TOI_DA} px mỗi cạnh.")
+    anh = await doc_tep_anh(tep)
     try:
         return anh.convert("RGBA")
     except (OSError, ValueError):
@@ -60,10 +44,11 @@ def _sang_png(anh: Image.Image) -> Response:
     anh.save(bo_dem, format="PNG")
     return Response(content=bo_dem.getvalue(), media_type="image/png")
 
-
 def _tach_nen(anh: Image.Image) -> Image.Image:
-    return remove(anh, session=_phien_rembg)  # RGBA, cùng kích thước đầu vào
-
+    ket_qua = remove(anh, session=_phien_rembg)
+    if not isinstance(ket_qua, Image.Image):  # rembg trả đúng kiểu đầu vào (PIL), kiểm tra để thu hẹp kiểu
+        raise TypeError("Rembg trả về kiểu dữ liệu không mong đợi.")
+    return ket_qua.convert("RGBA")  # luôn RGBA, cùng kích thước đầu vào
 
 def _lam_net(anh: Image.Image, amount: float) -> Image.Image:
     """Unsharp mask trên kênh màu, giữ nguyên kênh alpha."""

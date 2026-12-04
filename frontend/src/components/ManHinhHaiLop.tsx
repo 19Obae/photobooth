@@ -36,6 +36,7 @@ import { useKiemTraAnhSang } from "../hooks/useKiemTraAnhSang";
 import type { TrangThaiST1 } from "../gesture/mayTrangThaiST1";
 import type { KieuCuChi } from "../gesture/nhanDienCuChi";
 import { mucPhongTuChum } from "../gesture/nhanDienCuChi";
+import NutLuuThuVien from "./NutLuuThuVien";
 
 const RONG = 960;
 const CAO = 540;
@@ -102,7 +103,7 @@ const KIEU_OPTIONS: { k: KieuChup; nhan: string }[] = [
 
 const chu = { position: "absolute", color: "#0f0", font: "12px monospace" } as const;
 
-export default function ManHinhHaiLop() {
+export default function ManHinhHaiLop({ onYeuCauDangNhap }: { onYeuCauDangNhap?: () => void }) {
   const { videoRef, video, trangThai, thuLai } = useWebcam();
 
   const lopDuoiRef = useRef<Konva.Layer>(null);
@@ -1149,6 +1150,14 @@ export default function ManHinhHaiLop() {
                   <button onClick={taiVe} disabled={dangXem}>
                     Tải ảnh về
                   </button>
+                  <NutLuuThuVien
+                    anhGoc={ketQua}
+                    anhChinhSua={anhHienTai}
+                    buoc={lichSu.buoc}
+                    conTro={lichSu.conTro}
+                    khoa={dangXem}
+                    onYeuCauDangNhap={onYeuCauDangNhap}
+                  />
                 </div>
 
                 <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
