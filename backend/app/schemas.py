@@ -107,3 +107,44 @@ class CauHinhCuChiIn(BaseModel):
     thoi_gian_giu_on_dinh_ms: int = Field(ge=200, le=2000)
     khoang_nghi_giua_hai_lan_chup_ms: int = Field(ge=1000, le=10000)
     nguong_nhan_biet_cu_chi: float = Field(ge=0.5, le=0.95)
+
+
+class MayXuLyOut(BaseModel):
+    san_sang: bool
+    dang_nap: bool
+    lan_nap_cuoi: ThoiGianUTC | None = None
+    so_lan_xu_ly: int  # số lần xử lý thành công từ lúc backend khởi động
+    so_lan_loi: int
+    thoi_gian_trung_binh_ms: int | None = None
+
+
+class TrangThaiHeThongOut(BaseModel):
+    may_xu_ly: MayXuLyOut
+    thoi_gian_chay_giay: int
+    so_tai_khoan: int
+    so_anh_da_luu: int
+    dung_luong_luu_tru_mb: float
+    kich_thuoc_csdl_mb: float
+    so_su_co_24h: int
+    sao_luu_gan_nhat: ThoiGianUTC | None = None
+
+
+class BanSaoLuuOut(BaseModel):
+    ten: str
+    kich_thuoc_mb: float
+    thoi_gian: ThoiGianUTC
+
+
+class NhatKySuCoOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    ma_nhat_ky: str
+    thoi_gian_phat_sinh: ThoiGianUTC
+    loai_su_co: str
+    thong_bao_loi_tieng_viet: str
+    thoi_gian_xu_ly_anh_ms: int | None = None
+    ma_nguoi_dung: str | None = None
+
+
+class DanhSachSuCoOut(BaseModel):
+    tong: int
+    muc: list[NhatKySuCoOut]

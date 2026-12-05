@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { layDanhSach, taiAnh, xoaAnh, type AnhThuVien } from "../api/thuVien";
+import { luuTep } from "../utils/luuTep";
 
 interface Muc {
   anh: AnhThuVien;
@@ -7,15 +8,6 @@ interface Muc {
 }
 
 const thongDiepLoi = (e: unknown) => (e instanceof Error ? e.message : "Có lỗi xảy ra, hãy thử lại.");
-
-function luuTep(blob: Blob, ten: string) {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = ten;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
 
 /** UC06: xem, tải về, xóa ảnh của tôi */
 export default function ThuVienCuaToi() {

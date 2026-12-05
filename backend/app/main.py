@@ -10,7 +10,10 @@ from fastapi.responses import JSONResponse
 
 from app.config import cau_hinh
 from app.khoi_tao import khoi_tao_csdl
-from app.routers import admin_mau, admin_tai_khoan, auth, cau_hinh_cu_chi, mau_cong_khai, photos, xu_ly_anh
+from app.nhat_ky import MaLoaiSuCo, ghi_su_co
+from app.routers import (
+    admin_giam_sat, admin_mau, admin_tai_khoan, auth, cau_hinh_cu_chi, mau_cong_khai, photos, xu_ly_anh,
+)
 
 log = logging.getLogger(__name__)
 
@@ -18,7 +21,14 @@ log = logging.getLogger(__name__)
 async def vong_doi(app: FastAPI):
     Path(cau_hinh.STORAGE_DIR).mkdir(parents=True, exist_ok=True)
     await run_in_threadpool(khoi_tao_csdl)
-    await run_in_threadpool(xu_ly_anh.nap_mo_hinh)
+    try:
+        await run_in_threadpool(xu_ly_anh.nap_mo_hinh)
+    except Exception:
+        # Backend vẫn chạy, máy xử lý ở trạng thái dừng; admin khởi động lại từ trang giám sát (UC10 A1)
+        log.exception("Không nạp được mô hình xử lý ảnh khi khởi động")
+        await run_in_threadpool(
+            ghi_su_co, MaLoaiSuCo.MAY_XU_LY, "Không nạp được mô hình xử lý ảnh khi khởi động."
+        )
     yield
 
 
@@ -38,6 +48,7 @@ app.include_router(admin_tai_khoan.router)
 app.include_router(mau_cong_khai.router)
 app.include_router(admin_mau.router)
 app.include_router(cau_hinh_cu_chi.router)
+app.include_router(admin_giam_sat.router)
 
 
 _NHAN_TRUONG = {
@@ -64,6 +75,7 @@ _NHAN_TRUONG = {
     "thoi_gian_giu_on_dinh_ms": "thời gian giữ ổn định phải là số nguyên từ 200 đến 2000 ms",
     "khoang_nghi_giua_hai_lan_chup_ms": "khoảng nghỉ phải là số nguyên từ 1000 đến 10000 ms",
     "nguong_nhan_biet_cu_chi": "ngưỡng nhận biết phải từ 0,5 đến 0,95",
+    "loai_su_co": "loại sự cố không hợp lệ",
 }
 
 
@@ -85,8 +97,11 @@ async def loi_du_lieu(_: Request, loi: RequestValidationError):
 
 
 @app.exception_handler(Exception)
-async def loi_he_thong(_: Request, loi: Exception):
+async def loi_he_thong(request: Request, loi: Exception):
     log.exception("Lỗi hệ thống khi xử lý yêu cầu", exc_info=loi)
+    await run_in_threadpool(
+        ghi_su_co, MaLoaiSuCo.HE_THONG, f"Lỗi hệ thống ở {request.method} {request.url.path}."
+    )
     return JSONResponse(status_code=500, content={"detail": "Lỗi hệ thống, vui lòng thử lại."})
 
 
