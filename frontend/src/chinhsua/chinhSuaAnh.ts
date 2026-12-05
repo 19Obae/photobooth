@@ -104,6 +104,9 @@ const BO_LOC_CSS: Record<KieuBoLoc, string> = {
   LANH: "saturate(1.1) hue-rotate(15deg) brightness(1.03)",
 };
 
+export const chuoiBoLocCss = (sang: number, tuongPhan: number, baoHoa: number, boLoc: KieuBoLoc): string =>
+  `brightness(${sang}%) contrast(${tuongPhan}%) saturate(${baoHoa}%) ${BO_LOC_CSS[boLoc]}`.trim();
+
 const gioiHan = (v: number, min: number, max: number, macDinh: number) =>
   Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : macDinh;
 
@@ -155,6 +158,19 @@ export function donKhoXL(cacDanhSach: BuocChinhSua[][]): void {
 
 export const laStickerAnh = (noiDung: string) => noiDung.startsWith(TIEN_TO_ANH);
 
+function ghiBitmapVaoKho(bm: ImageBitmap): { id: string; url: string } {
+  const heSo = Math.min(1, CANH_TOI_DA / Math.max(bm.width, bm.height));
+  const w = Math.max(1, Math.round(bm.width * heSo));
+  const h = Math.max(1, Math.round(bm.height * heSo));
+  const c = taoCanvas(w, h);
+  const ctx = c.getContext("2d");
+  if (!ctx) throw new Error("Không xử lý được ảnh.");
+  ctx.drawImage(bm, 0, 0, w, h);
+  const id = `${TIEN_TO_ANH}${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+  KHO_ANH_STICKER.set(id, c);
+  return { id, url: c.toDataURL("image/png") };
+}
+
 /** Đọc ảnh từ máy, thu nhỏ, cất vào kho; trả về mã dùng làm `noiDung` của bước sticker */
 export async function themAnhSticker(tep: File): Promise<{ id: string; url: string }> {
   if (!LOAI_ANH_CHO_PHEP.includes(tep.type)) throw new Error("Chỉ hỗ trợ ảnh PNG, JPG, WEBP hoặc GIF.");
@@ -166,16 +182,22 @@ export async function themAnhSticker(tep: File): Promise<{ id: string; url: stri
     throw new Error("Không đọc được ảnh, tệp có thể bị hỏng.");
   }
   try {
-    const heSo = Math.min(1, CANH_TOI_DA / Math.max(bm.width, bm.height));
-    const w = Math.max(1, Math.round(bm.width * heSo));
-    const h = Math.max(1, Math.round(bm.height * heSo));
-    const c = taoCanvas(w, h);
-    const ctx = c.getContext("2d");
-    if (!ctx) throw new Error("Không xử lý được ảnh.");
-    ctx.drawImage(bm, 0, 0, w, h);
-    const id = `${TIEN_TO_ANH}${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
-    KHO_ANH_STICKER.set(id, c);
-    return { id, url: c.toDataURL("image/png") };
+    return ghiBitmapVaoKho(bm);
+  } finally {
+    bm.close();
+  }
+}
+
+/** Sticker từ thư viện mẫu (blob tải từ máy chủ) */
+export async function themStickerTuBlob(blob: Blob): Promise<{ id: string; url: string }> {
+  let bm: ImageBitmap;
+  try {
+    bm = await createImageBitmap(blob);
+  } catch {
+    throw new Error("Không đọc được sticker mẫu.");
+  }
+  try {
+    return ghiBitmapVaoKho(bm);
   } finally {
     bm.close();
   }
@@ -363,8 +385,7 @@ export function apDungBuoc(nguon: HTMLCanvasElement, buoc: BuocChinhSua): HTMLCa
   const tuongPhan = gioiHan(buoc.tuongPhan, 0, 300, 100);
   const baoHoa = gioiHan(buoc.baoHoa, 0, 300, 100);
   // ctx.filter có trong Chrome/Edge (đúng phạm vi đề tài)
-  ctx.filter =
-    `brightness(${sang}%) contrast(${tuongPhan}%) saturate(${baoHoa}%) ${BO_LOC_CSS[buoc.boLoc]}`.trim();
+  ctx.filter = chuoiBoLocCss(sang, tuongPhan, baoHoa, buoc.boLoc);
   ctx.drawImage(nguon, 0, 0);
   return dich;
 }

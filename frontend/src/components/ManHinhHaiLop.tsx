@@ -9,6 +9,9 @@ import { useCuChi } from "../hooks/useCuChi";
 import { useChupAnh, type KieuChup } from "../hooks/useChupAnh";
 import { useChinhSua } from "../hooks/useChinhSua";
 import { useXuLyMayChu } from "../hooks/useXuLyMayChu";
+import { useThuVienMau } from "../hooks/useThuVienMau";
+import { useKhungAnh } from "../hooks/useKhungAnh";
+import { taiTepMau, urlTepMau, type MauCongKhai, type ThamSoBoLoc } from "../api/thuVienMau";
 import CanvasTuongTac from "./CanvasTuongTac";
 import CameraNho from "./CameraNho";
 import {
@@ -19,16 +22,17 @@ import {
   GIOI_HAN_XU_LY_MAY_CHU,
   STICKER_EMOJI,
   donKhoXL,
+  giongMau,
   laNetKhepKin,
   khungTheoTiLe,
   themAnhSticker,
+  themStickerTuBlob,
   themKetQuaXL,
   type BanLuu,
   type BuocMau,
   type BuocSticker,
   type Diem,
   type KhungCat,
-  type KieuBoLoc,
   type NetVe,
 } from "../chinhsua/chinhSuaAnh";
 
@@ -173,8 +177,10 @@ export default function ManHinhHaiLop({ onYeuCauDangNhap }: { onYeuCauDangNhap?:
   const banLuuRef = useRef<() => BanLuu | null>(() => null);
   const layBanLuu = useCallback(() => banLuuRef.current(), []);
 
+  const thuVienMau = useThuVienMau();
+  const khungAnh = useKhungAnh();
   const { kieu, setKieu, dang, conLai, chiSo, khung, ketQua, daLuu, loi, batChup, chupLai, moLai, xoaBanLuu, reset } =
-    useChupAnh(laySnapshot, layBanLuu);
+    useChupAnh(laySnapshot, layBanLuu, khungAnh.layKhungAnh);
 
   const {
     anhHienTai,
@@ -417,6 +423,11 @@ export default function ManHinhHaiLop({ onYeuCauDangNhap }: { onYeuCauDangNhap?:
           ? { ...truoc, ...p }
           : { ...(mauHienTai ?? MAU_MAC_DINH), loai: "MAU", ...p },
       Object.keys(p)[0], // kéo liên tiếp cùng một thanh trượt = một thao tác Hoàn tác
+    );
+  const datBoLoc = (t: ThamSoBoLoc) =>
+    capNhatXemTruoc(
+      () => ({ loai: "MAU", sang: t.sang, tuongPhan: t.tuongPhan, baoHoa: t.baoHoa, boLoc: t.boLoc }),
+      "bo-loc",
     );
 
   // ---- F4b: cắt chữ nhật và vùng cắt từ nét vẽ khép kín ----
@@ -670,6 +681,27 @@ export default function ManHinhHaiLop({ onYeuCauDangNhap }: { onYeuCauDangNhap?:
       } catch (loi) {
         setLoiTai(loi instanceof Error ? loi.message : "Không đọc được ảnh.");
       }
+    }
+  };
+  const [stickerMau, setStickerMau] = useState<Record<string, string>>({});
+  const [dangTaiMau, setDangTaiMau] = useState<string | null>(null);
+  const chonStickerMau = async (m: MauCongKhai) => {
+    setLoiTai("");
+    const daCo = stickerMau[m.ma_mau];
+    if (daCo) {
+      chonSticker(daCo);
+      return;
+    }
+    const goc = ketQua;
+    setDangTaiMau(m.ma_mau);
+    try {
+      const kq = await themStickerTuBlob(await taiTepMau(m.ma_mau, "goc"));
+      setStickerMau((s) => ({ ...s, [m.ma_mau]: kq.id }));
+      if (ketQuaRef.current === goc) chonSticker(kq.id); // đã đổi sang ảnh khác thì thôi
+    } catch (e) {
+      setLoiTai(e instanceof Error ? e.message : "Không tải được sticker này.");
+    } finally {
+      setDangTaiMau(null);
     }
   };
 
@@ -1038,6 +1070,41 @@ export default function ManHinhHaiLop({ onYeuCauDangNhap }: { onYeuCauDangNhap?:
             </button>
           </div>
 
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", color: "#fff", font: "13px sans-serif" }}>
+            <span>Khung ảnh (áp dụng cho lần chụp tiếp theo):</span>
+            <button
+              onClick={() => void khungAnh.chon(null)}
+              disabled={dang}
+              style={{ fontWeight: khungAnh.khungChon === null ? 700 : 400 }}
+            >
+              Mặc định
+            </button>
+            {thuVienMau.khung.map((k) => (
+              <button
+                key={k.ma_mau}
+                onClick={() => void khungAnh.chon(k.ma_mau)}
+                disabled={dang}
+                title={k.ten_mau}
+                style={{
+                  width: 48,
+                  height: 48,
+                  padding: 2,
+                  outline: khungAnh.khungChon === k.ma_mau ? "3px solid #fff" : undefined,
+                }}
+              >
+                <img src={urlTepMau(k.ma_mau, "nho")} alt={k.ten_mau} style={{ maxWidth: "100%", maxHeight: "100%" }} />
+              </button>
+            ))}
+            {khungAnh.dangTai && <span>Đang tải khung...</span>}
+            {khungAnh.loi && <span role="alert" style={{ color: "#fc6" }}>{khungAnh.loi}</span>}
+            {thuVienMau.trangThai === "LOI" && (
+              <>
+                <span style={{ color: "#fc6" }}>Thư viện mẫu không tải được, dùng khung mặc định.</span>
+                <button onClick={thuVienMau.taiLai}>Tải lại</button>
+              </>
+            )}
+          </div>
+
           {sanSang && !(ketQua !== null && !dang) && (
             <div
               style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", color: "#fff", font: "13px sans-serif" }}
@@ -1179,10 +1246,21 @@ export default function ManHinhHaiLop({ onYeuCauDangNhap }: { onYeuCauDangNhap?:
                   <button onClick={batBut} disabled={dangXem || dangBanKhac}>
                     Bút vẽ
                   </button>
-                  <button onClick={moSticker} disabled={dangXem || dangBanKhac}>
+                  <button
+                    onClick={moSticker}
+                    disabled={dangXem || dangBanKhac || thuVienMau.trangThai === "LOI"}
+                    title={thuVienMau.trangThai === "LOI" ? "Thư viện sticker không tải được" : undefined}
+                  >
                     Sticker
                   </button>
                 </div>
+
+                {thuVienMau.trangThai === "LOI" && (
+                  <div style={{ color: "#fc6", font: "13px sans-serif", display: "flex", gap: 8, alignItems: "center" }}>
+                    <span>Thư viện mẫu không tải được: Sticker bị khóa, Chỉnh màu chỉ còn thanh chỉnh thủ công.</span>
+                    <button onClick={thuVienMau.taiLai}>Tải lại</button>
+                  </div>
+                )}
 
                 {mau && (
                   <div style={{ display: "flex", flexDirection: "column", gap: 6, color: "#fff", font: "13px sans-serif" }}>
@@ -1220,15 +1298,25 @@ export default function ManHinhHaiLop({ onYeuCauDangNhap }: { onYeuCauDangNhap?:
                       />
                     </label>
                     <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                      {(Object.keys(NHAN_BO_LOC) as KieuBoLoc[]).map((k) => (
-                        <button
-                          key={k}
-                          onClick={() => datMau({ boLoc: k })}
-                          style={{ fontWeight: mau.boLoc === k ? 700 : 400 }}
-                        >
-                          {NHAN_BO_LOC[k]}
-                        </button>
-                      ))}
+                      <button
+                        onClick={() => datMau({ boLoc: "KHONG" })}
+                        style={{ fontWeight: mau.boLoc === "KHONG" ? 700 : 400 }}
+                      >
+                        {NHAN_BO_LOC.KHONG}
+                      </button>
+                      {thuVienMau.boLoc.map((m) => {
+                        const t = m.tham_so;
+                        if (!t) return null;
+                        return (
+                          <button
+                            key={m.ma_mau}
+                            onClick={() => datBoLoc(t)}
+                            style={{ fontWeight: giongMau(mau, { loai: "MAU", ...t }) ? 700 : 400 }}
+                          >
+                            {m.ten_mau}
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
                 )}
@@ -1319,6 +1407,25 @@ export default function ManHinhHaiLop({ onYeuCauDangNhap }: { onYeuCauDangNhap?:
                         </button>
                       ))}
                     </div>
+                    {thuVienMau.sticker.length > 0 && (
+                      <div style={{ display: "flex", gap: 6, flexWrap: "wrap", maxWidth: 300 }}>
+                        {thuVienMau.sticker.map((m) => (
+                          <button
+                            key={m.ma_mau}
+                            onClick={() => void chonStickerMau(m)}
+                            disabled={dangTaiMau !== null}
+                            title={m.ten_mau}
+                            style={{ width: 42, height: 42, padding: 2 }}
+                          >
+                            <img
+                              src={urlTepMau(m.ma_mau, "nho")}
+                              alt={m.ten_mau}
+                              style={{ maxWidth: "100%", maxHeight: "100%" }}
+                            />
+                          </button>
+                        ))}
+                      </div>
+                    )}
                     <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", maxWidth: 300 }}>
                       <label style={{ cursor: "pointer", border: "1px solid #888", borderRadius: 4, padding: "4px 8px" }}>
                         Tải ảnh lên

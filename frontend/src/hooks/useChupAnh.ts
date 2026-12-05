@@ -21,6 +21,7 @@ interface Phien {
 export function useChupAnh(
   laySnapshot: () => HTMLCanvasElement | null,
   layBanLuu?: () => BanLuu | null, // lấy bản lưu (ảnh đã chỉnh + lịch sử) của ảnh đang hiển thị
+  layKhungAnh?: () => HTMLCanvasElement | null, // khung mẫu đang chọn (null = khung mặc định)
 ) {
   const laySnapRef = useRef(laySnapshot);
   useEffect(() => {
@@ -30,6 +31,11 @@ export function useChupAnh(
   const layCuRef = useRef<(() => BanLuu | null) | undefined>(undefined);
   useEffect(() => {
     layCuRef.current = layBanLuu;
+  });
+
+  const layKhungRef = useRef<(() => HTMLCanvasElement | null) | undefined>(undefined);
+  useEffect(() => {
+    layKhungRef.current = layKhungAnh;
   });
 
   const phienRef = useRef<Phien>({
@@ -159,7 +165,7 @@ export function useChupAnh(
         q.dang = false;
         dungDem();
         const cacKhung = q.khung.filter((k): k is HTMLCanvasElement => k !== null);
-        datKetQua(ghepPhotoStrip(cacKhung));
+        datKetQua(ghepPhotoStrip(cacKhung, layKhungRef.current?.() ?? null));
         capNhat();
       };
 

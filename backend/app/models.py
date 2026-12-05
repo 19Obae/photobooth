@@ -97,7 +97,8 @@ class MauThuVien(Base):
     ma_mau: Mapped[str] = mapped_column(String(32), primary_key=True, default=ma_moi)
     ten_mau: Mapped[str] = mapped_column(String(100))
     ma_loai_mau: Mapped[str] = mapped_column(ForeignKey("LoaiMau.ten"))
-    duong_dan_tai_nguyen: Mapped[str] = mapped_column(String(500))
+    duong_dan_tai_nguyen: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)  # bộ lọc màu không có tệp
+    tham_so: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)  # thông số bộ lọc: sang, tuongPhan, baoHoa, boLoc
     mua_hoac_su_kien: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
     thoi_gian_them: Mapped[datetime] = mapped_column(DateTime, default=bay_gio)
     da_duyet_dang: Mapped[bool] = mapped_column(Boolean, default=False)

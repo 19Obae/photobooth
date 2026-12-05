@@ -1,13 +1,13 @@
 import logging
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.config import cau_hinh
 from app.db import PhienLamViec, engine
 from app.models import (
     Base, LoaiMau, LoaiThaoTac, MaLoaiMau, MaLoaiThaoTac, MaTrangThaiAnh, MaVaiTro,
-    NguoiDung, TrangThaiAnh, VaiTro,
+    MauThuVien, NguoiDung, TrangThaiAnh, VaiTro,
 )
 from app.security import bam_mat_khau
 
@@ -18,12 +18,31 @@ _DANH_MUC = (
     (LoaiThaoTac, MaLoaiThaoTac),
     (LoaiMau, MaLoaiMau),
 )
+_BO_LOC_SAN = (("Đen trắng", "DEN_TRANG"), ("Sepia", "SEPIA"), ("Ấm", "AM"), ("Lạnh", "LANH"))
 
 
 def _nap_danh_muc(db: Session) -> None:
     for mo_hinh, enum in _DANH_MUC:
         co_san = set(db.scalars(select(mo_hinh.ten)))
         db.add_all(mo_hinh(ten=g.value) for g in enum if g.value not in co_san)
+    db.commit()
+
+
+def _nap_bo_loc_mau(db: Session) -> None:
+    """Nạp 4 bộ lọc đang cố định trong code vào thư viện, chỉ khi chưa có bộ lọc nào."""
+    if db.scalar(
+        select(func.count()).select_from(MauThuVien).where(MauThuVien.ma_loai_mau == MaLoaiMau.BO_LOC_MAU.value)
+    ):
+        return
+    db.add_all(
+        MauThuVien(
+            ten_mau=ten,
+            ma_loai_mau=MaLoaiMau.BO_LOC_MAU.value,
+            tham_so={"sang": 100, "tuongPhan": 100, "baoHoa": 100, "boLoc": ma},
+            da_duyet_dang=True,
+        )
+        for ten, ma in _BO_LOC_SAN
+    )
     db.commit()
 
 
@@ -50,6 +69,7 @@ def khoi_tao_csdl() -> None:
     Base.metadata.create_all(engine)
     with PhienLamViec() as db:
         _nap_danh_muc(db)
+        _nap_bo_loc_mau(db)
         _tao_admin(db)
     if cau_hinh.JWT_SECRET == "doi-gia-tri-nay-trong-env":
         log.warning("JWT_SECRET vẫn là giá trị mặc định, hãy đổi trong .env.")

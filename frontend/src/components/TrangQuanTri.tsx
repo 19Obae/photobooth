@@ -1,10 +1,10 @@
-// ===== frontend/src/components/TrangQuanTri.tsx (FILE MỚI) =====
 import { useState } from "react";
 import QuanLyTaiKhoan from "./QuanLyTaiKhoan";
+import QuanLyThuVienMau from "./QuanLyThuVienMau";
 
 const TAB = [
   { ma: "TAI_KHOAN", nhan: "Tài khoản", sanSang: true },
-  { ma: "MAU", nhan: "Thư viện mẫu", sanSang: false },
+  { ma: "MAU", nhan: "Thư viện mẫu", sanSang: true },
   { ma: "CU_CHI", nhan: "Cấu hình cử chỉ", sanSang: false },
   { ma: "GIAM_SAT", nhan: "Giám sát", sanSang: false },
 ] as const;
@@ -28,6 +28,7 @@ export default function TrangQuanTri() {
         ))}
       </div>
       {tab === "TAI_KHOAN" && <QuanLyTaiKhoan />}
+      {tab === "MAU" && <QuanLyThuVienMau />}
     </div>
   );
 }

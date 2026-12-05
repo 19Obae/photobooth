@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse
 
 from app.config import cau_hinh
 from app.khoi_tao import khoi_tao_csdl
-from app.routers import admin_tai_khoan, auth, photos, xu_ly_anh
+from app.routers import admin_mau, admin_tai_khoan, auth, mau_cong_khai, photos, xu_ly_anh
 
 log = logging.getLogger(__name__)
 
@@ -35,6 +35,8 @@ app.include_router(xu_ly_anh.router)
 app.include_router(auth.router)
 app.include_router(photos.router)
 app.include_router(admin_tai_khoan.router)
+app.include_router(mau_cong_khai.router)
+app.include_router(admin_mau.router)
 
 
 _NHAN_TRUONG = {
@@ -48,6 +50,13 @@ _NHAN_TRUONG = {
     "con_tro": "vị trí lịch sử không hợp lệ",
     "q": "từ khóa tìm kiếm tối đa 100 ký tự",
     "bi_khoa": "thiếu trạng thái khóa",
+    "loai": "loại mẫu không hợp lệ",
+    "ten_mau": "tên mẫu phải từ 1 đến 100 ký tự",
+    "mua_hoac_su_kien": "mùa hoặc sự kiện tối đa 100 ký tự",
+    "tep": "tệp ảnh không hợp lệ",
+    "trang_thai": "trạng thái lọc không hợp lệ",
+    "kich_thuoc": "kích thước ảnh không hợp lệ",
+    "da_duyet_dang": "thiếu trạng thái duyệt",
 }
 
 

@@ -69,3 +69,21 @@ class DanhSachTaiKhoanOut(BaseModel):
 
 class DoiKhoaIn(BaseModel):
     bi_khoa: bool
+
+
+class MauCongKhaiOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    ma_mau: str
+    ten_mau: str
+    ma_loai_mau: str
+    mua_hoac_su_kien: str | None = None
+    tham_so: dict | None = None
+
+
+class MauQuanTriOut(MauCongKhaiOut):
+    da_duyet_dang: bool
+    thoi_gian_them: ThoiGianUTC
+
+
+class DuyetIn(BaseModel):
+    da_duyet_dang: bool

@@ -1,4 +1,3 @@
-# ===== backend/app/routers/photos.py (FILE MỚI) =====
 import json
 import logging
 from pathlib import Path
@@ -15,7 +14,7 @@ from app.db import get_db
 from app.models import Anh, BuocChinhSua, LichSuChinhSua, MaLoaiThaoTac, MaTrangThaiAnh, NguoiDung, ma_moi
 from app.schemas import AnhOut
 from app.security import lay_nguoi_dung_hien_tai
-from app.tien_ich_anh import doc_tep_anh, duong_dan_an_toan, goc_luu_tru
+from app.tien_ich_anh import doc_tep_anh, duong_dan_an_toan, goc_luu_tru, sang_rgba
 
 log = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/photos", tags=["Thư viện ảnh"])
@@ -54,13 +53,6 @@ def _doc_danh_sach_buoc(chuoi: str) -> list[dict]:
     return ds
 
 
-def _sang_rgba(anh: Image.Image) -> Image.Image:
-    try:
-        return anh.convert("RGBA")
-    except (OSError, ValueError):
-        raise HTTPException(400, "Ảnh bị hỏng hoặc không đọc được.")
-
-
 def _dem_anh(db: Session, ma_nguoi_dung: str) -> int:
     return db.scalar(
         select(func.count()).select_from(Anh).where(Anh.ma_nguoi_dung == ma_nguoi_dung, Anh.ma_trang_thai == _DA_LUU)
@@ -69,8 +61,8 @@ def _dem_anh(db: Session, ma_nguoi_dung: str) -> int:
 
 def _luu_dong_bo(db: Session, nguoi_dung: NguoiDung, anh_cs_in, anh_goc_in, danh_sach_buoc: list[dict], con_tro: int) -> Anh:
     """Chạy trong threadpool: giải mã lại ảnh thành PNG sạch (bỏ metadata), ghi tệp và CSDL."""
-    cs = _sang_rgba(anh_cs_in)
-    goc = _sang_rgba(anh_goc_in)
+    cs = sang_rgba(anh_cs_in)
+    goc = sang_rgba(anh_goc_in)
     ma_anh = ma_moi()
     thu_muc = nguoi_dung.ma_nguoi_dung
     tuong_doi = {
