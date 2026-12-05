@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse
 
 from app.config import cau_hinh
 from app.khoi_tao import khoi_tao_csdl
-from app.routers import admin_mau, admin_tai_khoan, auth, mau_cong_khai, photos, xu_ly_anh
+from app.routers import admin_mau, admin_tai_khoan, auth, cau_hinh_cu_chi, mau_cong_khai, photos, xu_ly_anh
 
 log = logging.getLogger(__name__)
 
@@ -37,6 +37,7 @@ app.include_router(photos.router)
 app.include_router(admin_tai_khoan.router)
 app.include_router(mau_cong_khai.router)
 app.include_router(admin_mau.router)
+app.include_router(cau_hinh_cu_chi.router)
 
 
 _NHAN_TRUONG = {
@@ -57,6 +58,12 @@ _NHAN_TRUONG = {
     "trang_thai": "trạng thái lọc không hợp lệ",
     "kich_thuoc": "kích thước ảnh không hợp lệ",
     "da_duyet_dang": "thiếu trạng thái duyệt",
+    "do_nhay_chum_ngon": "độ nhạy chụm ngón phải từ 0,2 đến 0,6",
+    "thoi_gian_dem_nguoc_giay": "thời gian đếm ngược phải là số nguyên từ 3 đến 30 giây",
+    "kieu_cu_chi_chup": "kiểu cử chỉ chụp chỉ hỗ trợ V_SIGN",
+    "thoi_gian_giu_on_dinh_ms": "thời gian giữ ổn định phải là số nguyên từ 200 đến 2000 ms",
+    "khoang_nghi_giua_hai_lan_chup_ms": "khoảng nghỉ phải là số nguyên từ 1000 đến 10000 ms",
+    "nguong_nhan_biet_cu_chi": "ngưỡng nhận biết phải từ 0,5 đến 0,95",
 }
 
 

@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, PlainSerializer, field_validator
 
@@ -87,3 +87,23 @@ class MauQuanTriOut(MauCongKhaiOut):
 
 class DuyetIn(BaseModel):
     da_duyet_dang: bool
+
+
+class CauHinhCuChiOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    do_nhay_chum_ngon: float
+    thoi_gian_dem_nguoc_giay: int
+    kieu_cu_chi_chup: str
+    thoi_gian_giu_on_dinh_ms: int
+    khoang_nghi_giua_hai_lan_chup_ms: int
+    nguong_nhan_biet_cu_chi: float
+
+
+class CauHinhCuChiIn(BaseModel):
+    # Khoảng giá trị phải khớp CAC_TRUONG_CAU_HINH ở frontend/src/gesture/cauHinhCuChi.ts
+    do_nhay_chum_ngon: float = Field(ge=0.2, le=0.6)
+    thoi_gian_dem_nguoc_giay: int = Field(ge=3, le=30)
+    kieu_cu_chi_chup: Literal["V_SIGN"]
+    thoi_gian_giu_on_dinh_ms: int = Field(ge=200, le=2000)
+    khoang_nghi_giua_hai_lan_chup_ms: int = Field(ge=1000, le=10000)
+    nguong_nhan_biet_cu_chi: float = Field(ge=0.5, le=0.95)

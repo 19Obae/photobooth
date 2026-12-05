@@ -21,8 +21,8 @@ export const MUC_PHONG_MIN = 0.6;
 export const MUC_PHONG_MAX = 3;
 
 /** Ánh xạ độ chụm sang mức phóng: chụm càng sâu càng to, mở càng rộng càng nhỏ */
-export function mucPhongTuChum(doChum: number): number {
-  const t = Math.min(1, Math.max(0, (MO_TOAN_MIN - doChum) / (MO_TOAN_MIN - CHUM_TOAN_MAX)));
+export function mucPhongTuChum(doChum: number, chumToanMax: number = CHUM_TOAN_MAX): number {
+  const t = Math.min(1, Math.max(0, (MO_TOAN_MIN - doChum) / (MO_TOAN_MIN - chumToanMax)));
   return MUC_PHONG_MIN + t * (MUC_PHONG_MAX - MUC_PHONG_MIN);
 }
 

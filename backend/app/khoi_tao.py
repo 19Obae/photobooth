@@ -5,9 +5,10 @@ from sqlalchemy.orm import Session
 
 from app.config import cau_hinh
 from app.db import PhienLamViec, engine
+from app.mac_dinh_cu_chi import MA_CAU_HINH, MAC_DINH
 from app.models import (
     Base, LoaiMau, LoaiThaoTac, MaLoaiMau, MaLoaiThaoTac, MaTrangThaiAnh, MaVaiTro,
-    MauThuVien, NguoiDung, TrangThaiAnh, VaiTro,
+    CauHinhCuChi, MauThuVien, NguoiDung, TrangThaiAnh, VaiTro,
 )
 from app.security import bam_mat_khau
 
@@ -46,6 +47,12 @@ def _nap_bo_loc_mau(db: Session) -> None:
     db.commit()
 
 
+def _nap_cau_hinh_cu_chi(db: Session) -> None:
+    if db.get(CauHinhCuChi, MA_CAU_HINH) is None:
+        db.add(CauHinhCuChi(ma_cau_hinh=MA_CAU_HINH, **MAC_DINH))
+        db.commit()
+
+
 def _tao_admin(db: Session) -> None:
     email = cau_hinh.ADMIN_EMAIL.strip().lower()
     if not email or not cau_hinh.ADMIN_PASSWORD:
@@ -70,6 +77,7 @@ def khoi_tao_csdl() -> None:
     with PhienLamViec() as db:
         _nap_danh_muc(db)
         _nap_bo_loc_mau(db)
+        _nap_cau_hinh_cu_chi(db)
         _tao_admin(db)
     if cau_hinh.JWT_SECRET == "doi-gia-tri-nay-trong-env":
         log.warning("JWT_SECRET vẫn là giá trị mặc định, hãy đổi trong .env.")

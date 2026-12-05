@@ -9,6 +9,7 @@ import { useCuChi } from "../hooks/useCuChi";
 import { useChupAnh, type KieuChup } from "../hooks/useChupAnh";
 import { useChinhSua } from "../hooks/useChinhSua";
 import { useXuLyMayChu } from "../hooks/useXuLyMayChu";
+import { useCauHinhCuChi } from "../hooks/useCauHinhCuChi";
 import { useThuVienMau } from "../hooks/useThuVienMau";
 import { useKhungAnh } from "../hooks/useKhungAnh";
 import { taiTepMau, urlTepMau, type MauCongKhai, type ThamSoBoLoc } from "../api/thuVienMau";
@@ -179,8 +180,16 @@ export default function ManHinhHaiLop({ onYeuCauDangNhap }: { onYeuCauDangNhap?:
 
   const thuVienMau = useThuVienMau();
   const khungAnh = useKhungAnh();
+  const { cauHinh: cauHinhCuChi, daSanSang: cauHinhSanSang } = useCauHinhCuChi();
+  const demNguocRef = useRef(cauHinhCuChi.thoiGianDemNguocGiay);
+  const chumToanMaxRef = useRef(cauHinhCuChi.doNhayChumNgon);
+  useEffect(() => {
+    demNguocRef.current = cauHinhCuChi.thoiGianDemNguocGiay;
+    chumToanMaxRef.current = cauHinhCuChi.doNhayChumNgon;
+  });
+  const layDemNguoc = useCallback(() => demNguocRef.current, []);
   const { kieu, setKieu, dang, conLai, chiSo, khung, ketQua, daLuu, loi, batChup, chupLai, moLai, xoaBanLuu, reset } =
-    useChupAnh(laySnapshot, layBanLuu, khungAnh.layKhungAnh);
+    useChupAnh(laySnapshot, layBanLuu, khungAnh.layKhungAnh, layDemNguoc);
 
   const {
     anhHienTai,
@@ -233,7 +242,7 @@ export default function ManHinhHaiLop({ onYeuCauDangNhap }: { onYeuCauDangNhap?:
     return () => window.clearTimeout(id);
   }, [thongBaoKieu]);
   const { trangThaiAI, trangThaiST1, kieuCuChi, thongBao, thongTinRef, coTay, fpsAI, soNgonGiu } =
-    useCuChi(video, phatLenhChup, undefined, doiKieuBangTay);
+    useCuChi(cauHinhSanSang ? video : null, phatLenhChup, cauHinhCuChi, doiKieuBangTay);
   const { anhSangYeu, doSang } = useKiemTraAnhSang(video);
 
   // Nền mờ: cùng luồng webcam
@@ -269,7 +278,7 @@ export default function ManHinhHaiLop({ onYeuCauDangNhap }: { onYeuCauDangNhap?:
 
            // Khóa zoom khi đang đếm ngược để ảnh chụp không bị phóng/thu bất ngờ
       if (tt.diem && tt.kieu === "ZOOM" && !dangChupRef.current && !dangSuaAnhRef.current) {
-      const dich = mucPhongTuChum(tt.doChum);
+      const dich = mucPhongTuChum(tt.doChum, chumToanMaxRef.current);
         if (Number.isFinite(dich)) {
           mucPhongRef.current += (dich - mucPhongRef.current) * 0.05; 
           //// 0.05 = chậm, mượt; 0.2 = nhanh; 1 = tức thì

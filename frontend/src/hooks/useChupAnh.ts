@@ -22,6 +22,7 @@ export function useChupAnh(
   laySnapshot: () => HTMLCanvasElement | null,
   layBanLuu?: () => BanLuu | null, // lấy bản lưu (ảnh đã chỉnh + lịch sử) của ảnh đang hiển thị
   layKhungAnh?: () => HTMLCanvasElement | null, // khung mẫu đang chọn (null = khung mặc định)
+  layDemNguoc?: () => number, // số giây đếm ngược theo cấu hình
 ) {
   const laySnapRef = useRef(laySnapshot);
   useEffect(() => {
@@ -37,6 +38,12 @@ export function useChupAnh(
   useEffect(() => {
     layKhungRef.current = layKhungAnh;
   });
+
+  const layDemRef = useRef<(() => number) | undefined>(undefined);
+  useEffect(() => {
+    layDemRef.current = layDemNguoc;
+  });
+  const demGiay = useCallback(() => layDemRef.current?.() ?? DEM_NGUOC_GIAY, []);
 
   const phienRef = useRef<Phien>({
     dang: false,
@@ -121,8 +128,9 @@ export function useChupAnh(
       p.dang = true;
       p.hangDoi = [...danhSach];
       p.chiSo = danhSach[0];
-      p.conLai = DEM_NGUOC_GIAY;
-      p.hanChotMs = performance.now() + DEM_NGUOC_GIAY * 1000;
+      const giayDem = demGiay();
+      p.conLai = giayDem;
+      p.hanChotMs = performance.now() + giayDem * 1000;
       p.soLanThu = 0;
 
       const tick = () => {
@@ -156,8 +164,9 @@ export function useChupAnh(
 
         if (q.hangDoi.length > 0) {
           q.chiSo = q.hangDoi[0];
-          q.conLai = DEM_NGUOC_GIAY;
-          q.hanChotMs = performance.now() + DEM_NGUOC_GIAY * 1000;
+          const giayDem = demGiay();
+          q.conLai = giayDem;
+          q.hanChotMs = performance.now() + giayDem * 1000;
           capNhat();
           return;
         }
@@ -173,7 +182,7 @@ export function useChupAnh(
       dungDem();
       idRef.current = window.setInterval(tick, CHU_KY_KIEM_TRA_MS);
     },
-    [capNhat, capNhatDem, datKetQua, dungDem, huyPhien, layBanHienTai],
+    [capNhat, capNhatDem, datKetQua, demGiay, dungDem, huyPhien, layBanHienTai],
   );
 
   const batChup = useCallback(() => {
