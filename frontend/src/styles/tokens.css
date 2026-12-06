@@ -1,0 +1,122 @@
+/* ===== frontend/src/styles/tokens.css (FILE MỚI; tạo thư mục styles/) ===== */
+:root {
+  /* Màu */
+  --buong: #161a23;
+  --ban: #1f2430;
+  --ban-cao: #2a3040;
+  --vien: #3a4154;
+  --giay: #f5f6f4;
+  --muc: #1b1f2a;
+  --chu: #eceef3;
+  --chu-phu: #a3aabb;
+  --den-chup: #d93a3f;
+  --den-chup-sang: #e8575b;
+  --cu-chi: #5ed0e8;
+  --canh-bao: #f2b84b;
+  --thanh-cong: #5bc27a;
+  --loi: #ff8080;
+
+  /* Chữ */
+  --f-ui: "Be Vietnam Pro", system-ui, sans-serif;
+  --f-so: "Bricolage Grotesque Variable", "Be Vietnam Pro", system-ui, sans-serif;
+  --t-nho: 14px;
+  --t-co-ban: 16px;
+  --t-lon: 20px;
+  --t-tieu-de: 28px;
+  --t-dem-nguoc: clamp(120px, 22vh, 220px);
+
+  /* Khoảng cách và bo góc (mỗi vai trò một cỡ) */
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --s5: 24px;
+  --s6: 32px;
+  --r-nut: 10px;
+  --r-bang: 14px;
+  --r-san-khau: 16px;
+  --r-giay: 3px;
+}
+
+html {
+  color-scheme: dark;
+}
+body {
+  margin: 0;
+  background: var(--buong);
+  color: var(--chu);
+  font: 400 var(--t-co-ban) / 1.5 var(--f-ui);
+  -webkit-font-smoothing: antialiased;
+}
+h1, h2, h3 {
+  font-family: var(--f-so);
+  font-weight: 600;
+  line-height: 1.2;
+}
+button, input, select, textarea {
+  font: inherit;
+  color: inherit;
+}
+input[type="range"], input[type="checkbox"] {
+  accent-color: var(--cu-chi);
+}
+
+button {
+  min-height: 40px;
+  padding: 8px 14px;
+  background: var(--ban-cao);
+  border: 1px solid var(--vien);
+  border-radius: var(--r-nut);
+  cursor: pointer;
+  transition: background-color 0.15s, border-color 0.15s, transform 0.08s;
+}
+button:hover:not(:disabled) {
+  background: #343b4f;
+  border-color: #4a5269;
+}
+button:active:not(:disabled) {
+  transform: translateY(1px);
+}
+button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+input:not([type="range"], [type="file"], [type="checkbox"]),
+select,
+textarea {
+  min-height: 40px;
+  padding: 8px 10px;
+  background: var(--buong);
+  border: 1px solid var(--vien);
+  border-radius: 8px;
+}
+input::placeholder {
+  color: var(--chu-phu);
+}
+:focus-visible {
+  outline: 3px solid var(--cu-chi);
+  outline-offset: 2px;
+}
+
+/* Nút chính: đèn chụp */
+.nut-chinh {
+  min-height: 56px;
+  padding: 12px 28px;
+  font-size: 18px;
+  font-weight: 600;
+  color: #fff;
+  background: var(--den-chup);
+  border-color: var(--den-chup);
+}
+.nut-chinh:hover:not(:disabled) {
+  background: var(--den-chup-sang);
+  border-color: var(--den-chup-sang);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
