@@ -966,7 +966,9 @@ export default function ManHinhHaiLop({ onYeuCauDangNhap }: { onYeuCauDangNhap?:
                   </div>
                   <div className="hud hud-tr">
                     <span className="hud-phu">
-                      {NHAN_CU_CHI[kieuCuChi]} · {NHAN_ST1[trangThaiST1]}
+                      {kieuCuChi === "KHONG"
+                        ? NHAN_ST1[trangThaiST1]
+                        : `${NHAN_CU_CHI[kieuCuChi]} · ${NHAN_ST1[trangThaiST1]}`}
                     </span>
                   </div>
 
@@ -1028,7 +1030,10 @@ export default function ManHinhHaiLop({ onYeuCauDangNhap }: { onYeuCauDangNhap?:
           </div>
 
           {sanSang && (
-            <div className="thanh-chup">
+            <div
+              className="thanh-chup"
+              style={!dangSua ? { width: RONG * heSoSK, margin: "0 auto" } : undefined}
+            >
               <button className="nut-chinh" onClick={batChup} disabled={dang}>
                 {ketQua ? "Chụp ảnh mới" : "Chụp"}
               </button>
