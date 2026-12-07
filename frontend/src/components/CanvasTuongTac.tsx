@@ -240,7 +240,7 @@ export default function CanvasTuongTac({
   if (!anh) return null;
   const tuongTac = khungCat !== null || cheDoVe || sticker !== null;
   return (
-    <div style={{ position: "relative", display: "inline-block", lineHeight: 0, outline: "1px solid #444" }}>
+    <div style={{ position: "relative", display: "inline-block", lineHeight: 0, outline: "1px solid rgba(0,0,0,0.15)" }}>
       <canvas
         ref={nenRef}
         style={{

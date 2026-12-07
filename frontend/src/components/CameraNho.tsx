@@ -87,7 +87,7 @@ export default function CameraNho({ video, thongTinRef, latGuong, daoTay, cheDoS
       ctx.fillStyle = "rgba(0,0,0,0.65)";
       ctx.fillRect(0, CAO - 22, RONG, 22);
       ctx.fillStyle = "#fff";
-      ctx.font = "13px sans-serif";
+      ctx.font = "14px 'Be Vietnam Pro', sans-serif";
       ctx.fillText(diem ? `${tenTay} · ${viec}` : "Chưa thấy bàn tay", 8, CAO - 7);
       id = requestAnimationFrame(ve);
     };
@@ -101,13 +101,11 @@ export default function CameraNho({ video, thongTinRef, latGuong, daoTay, cheDoS
       width={RONG}
       height={CAO}
       style={{
-        position: "sticky",
-        top: 8,
-        alignSelf: "flex-start",
-        width: 280,
-        height: 158,
-        borderRadius: 8,
-        border: "2px solid #444",
+        display: "block",
+        width: "100%",
+        height: "auto",
+        borderRadius: 10,
+        border: "1px solid var(--vien)",
         pointerEvents: "none",
       }}
     />

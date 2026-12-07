@@ -42,6 +42,7 @@ import type { TrangThaiST1 } from "../gesture/mayTrangThaiST1";
 import type { KieuCuChi } from "../gesture/nhanDienCuChi";
 import { mucPhongTuChum } from "../gesture/nhanDienCuChi";
 import NutLuuThuVien from "./NutLuuThuVien";
+import "../styles/manhinh.css";
 
 const RONG = 960;
 const CAO = 540;
@@ -105,8 +106,6 @@ const KIEU_OPTIONS: { k: KieuChup; nhan: string }[] = [
   { k: 3, nhan: "Dải 3 khung" },
   { k: 4, nhan: "Dải 4 khung" },
 ];
-
-const chu = { position: "absolute", color: "#0f0", font: "12px monospace" } as const;
 
 export default function ManHinhHaiLop({ onYeuCauDangNhap }: { onYeuCauDangNhap?: () => void }) {
   const { videoRef, video, trangThai, thuLai } = useWebcam();
@@ -389,7 +388,7 @@ export default function ManHinhHaiLop({ onYeuCauDangNhap }: { onYeuCauDangNhap?:
   const veTienTrinh = (ctx: Context, shape: KShape) => {
     const { tienTrinh } = thongTinRef.current;
     if (tienTrinh <= 0) return;
-    shape.stroke("#ffd400");
+    shape.stroke("#5ed0e8");
     ctx.beginPath();
     ctx.arc(RONG / 2, 60, 28, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * tienTrinh);
     ctx.strokeShape(shape);
@@ -518,7 +517,7 @@ export default function ManHinhHaiLop({ onYeuCauDangNhap }: { onYeuCauDangNhap?:
     lyDoKhoa ||
     (coNetHoacSticker ? "Xóa nền cần làm trước khi dán sticker hoặc vẽ; Hoàn tác các bước đó để dùng." : "");
   const lyDoLamNet = lyDoKhoa || (mucNet <= 0 ? "Mức 0 nghĩa là không đổi, hãy tăng mức làm nét." : "");
-  const mauTrangThai = { SAN_SANG: "#4c4", CHUA_CHAY: "#f66", KIEM_TRA: "#aaa" }[mayXuLy.trangThai];
+  const mauTrangThai = { SAN_SANG: "var(--thanh-cong)", CHUA_CHAY: "var(--loi)", KIEM_TRA: "var(--chu-phu)" }[mayXuLy.trangThai];
   const nhanTrangThai = { SAN_SANG: "sẵn sàng", CHUA_CHAY: "chưa chạy", KIEM_TRA: "đang kiểm tra" }[
     mayXuLy.trangThai
   ];
@@ -814,691 +813,645 @@ export default function ManHinhHaiLop({ onYeuCauDangNhap }: { onYeuCauDangNhap?:
     return () => cancelAnimationFrame(id);
   }, [dangDiChuyenTay, thongTinRef]);
 
+  // ---- Bố cục: đo vùng chứa để co sân khấu 960×540 vừa khít ----
+  const vungRef = useRef<HTMLDivElement>(null);
+  const [vung, setVung] = useState({ w: RONG, h: CAO });
+  useEffect(() => {
+    const el = vungRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([e]) => {
+      const { width, height } = e.contentRect;
+      if (width > 0 && height > 0) setVung({ w: Math.floor(width), h: Math.floor(height) });
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const heSoSK = Math.max(0.2, Math.min(vung.w / RONG, vung.h / CAO));
+
   const sanSang = trangThai === "SAN_SANG";
+  const dangSua = ketQua !== null && !dang; // đang chỉnh ảnh kết quả: ẩn sân khấu, hiện tờ giấy ảnh
+  const goiYKieu =
+    thongBaoKieu || (soNgonGiu !== 0 && choPhepDoiKieu && soNgonGiu !== kieu)
+      ? thongBaoKieu || `Giữ nguyên ${soNgonGiu} ngón để chọn dải ${soNgonGiu} khung...`
+      : "";
 
   return (
-    <div style={{ width: RONG }}>
-            <div
-        style={{
-          position: "relative",
-          width: RONG,
-          height: CAO,
-          background: "#111",
-          overflow: "hidden", // cắt nền mờ tràn ra ngoài, tránh chặn chuột ở bảng nút bên dưới
-        }}
-      >
-        {/* Nền mờ: hiện ra khi phóng nhỏ */}
-        {sanSang && (
-          <video
-            ref={videoNenRef}
-            autoPlay
-            playsInline
-            muted
-            style={{
-              position: "absolute",
-              top: -40,
-              left: -40,
-              width: RONG + 80,
-              height: CAO + 80,
-              objectFit: "cover",
-              filter: "blur(24px) brightness(0.55)",
-              transform: LAT_GUONG ? "scaleX(-1)" : "none",
-              zIndex: 0,
-            }}
-          />
-        )}
-
-        {/* Canvas lật bằng CSS: ảnh, khung xương và nét vẽ luôn khớp nhau */}
-        <div
-          style={{
-            position: "absolute",
-            inset: 0,
-            transform: LAT_GUONG ? "scaleX(-1)" : "none",
-            transformOrigin: "center",
-            zIndex: 1,
-          }}
-        >
-          <Stage width={RONG} height={CAO}>
-            <Layer ref={lopDuoiRef} listening={false}>
-              {sanSang && video && (
-                <KImage
-                  ref={imgRef}
-                  image={video}
-                  x={RONG / 2}
-                  y={CAO / 2}
-                  offsetX={RONG / 2}
-                  offsetY={CAO / 2}
-                  width={RONG}
-                  height={CAO}
-                />
-              )}
-            </Layer>
-            <Layer ref={lopTrenRef} listening={false}>
-              <Shape sceneFunc={veNet} strokeWidth={6} lineCap="round" lineJoin="round" listening={false} />
-              <Shape sceneFunc={veTay} listening={false} />
-              <Shape sceneFunc={veTienTrinh} strokeWidth={8} lineCap="round" listening={false} />
-            </Layer>
-          </Stage>
-        </div>
-
-        <video ref={videoRef} playsInline muted style={{ display: "none" }} />
-
-        {sanSang && butChuot && !(ketQua !== null && !dang) && (
-          <div
-            onPointerDown={batDauNetChuot}
-            onPointerMove={diNetChuot}
-            onPointerUp={ketThucNetChuot}
-            onPointerCancel={ketThucNetChuot}
-            style={{ position: "absolute", inset: 0, zIndex: 3, cursor: "crosshair", touchAction: "none" }}
-          />
-        )}
-
-        {sanSang && (
-          <div
-            style={{
-              position: "absolute",
-              inset: 0,
-              border: `4px solid ${coTay ? "#00ff88" : "#ff4444"}`,
-              pointerEvents: "none",
-              zIndex: 2,
-            }}
-          />
-        )}
-        {sanSang && (
-          <div
-            style={{
-              position: "absolute",
-              top: 8,
-              left: "50%",
-              transform: "translateX(-50%)",
-              background: coTay ? "#00aa55" : "#aa2222",
-              color: "#fff",
-              padding: "4px 10px",
-              borderRadius: 6,
-              font: "14px sans-serif",
-              zIndex: 3,
-            }}
-          >
-            {coTay ? "Đã thấy bàn tay" : "Chưa thấy bàn tay"} · AI {fpsAI} FPS
-          </div>
-        )}
-
+    <div className="man-hinh">
+      <header className="dau-trang">
         {sanSang && (
           <>
-            <div style={{ ...chu, top: 8, left: 8, zIndex: 3 }}>
-              {fps} FPS · AI:{" "}
-              {trangThaiAI === "SAN_SANG" ? "sẵn sàng" : trangThaiAI === "LOI" ? "lỗi" : "đang tải"}
+            <div className="phan-doan" role="group" aria-label="Kiểu chụp">
+              {KIEU_OPTIONS.map((o) => (
+                <button key={o.k} onClick={() => setKieu(o.k)} disabled={dang} aria-pressed={kieu === o.k}>
+                  {o.nhan}
+                </button>
+              ))}
             </div>
-            <div style={{ ...chu, top: 8, right: 8, zIndex: 3 }}>
-              ST1: {NHAN_ST1[trangThaiST1]} · Cử chỉ: {NHAN_CU_CHI[kieuCuChi]}
-            </div>
-            <div style={{ ...chu, top: 28, left: 8, color: "#fff", zIndex: 3 }}>
-              Phóng: {mucPhongHienThi.toFixed(2)}x
-            </div>
-            {trangThaiAI === "DANG_TAI" && (
-              <div style={{ ...chu, top: 48, left: 8, color: "#fff", zIndex: 3 }}>
-                Đang tải mô hình nhận diện tay...
-              </div>
-            )}
-            {trangThaiAI === "LOI" && (
-              <div style={{ ...chu, top: 48, left: 8, color: "#f66", zIndex: 3 }}>
-                Không tải được mô hình nhận diện. Hãy dùng nút bấm.
-              </div>
-            )}
-            {anhSangYeu && (
-              <div
-                style={{
-                  position: "absolute",
-                  top: 44,
-                  left: "50%",
-                  transform: "translateX(-50%)",
-                  background: "rgba(180, 90, 0, 0.9)",
-                  color: "#fff",
-                  padding: "6px 12px",
-                  borderRadius: 6,
-                  font: "14px sans-serif",
-                  zIndex: 3,
-                  textAlign: "center",
-                  whiteSpace: "nowrap",
-                }}
-              >
-                {`Ánh sáng yếu (${doSang}/255). Hãy bật thêm đèn hoặc quay về phía nguồn sáng.`}
-                <br />
-                Nếu cử chỉ không nhận được, hãy dùng nút bấm bên dưới.
-              </div>
-            )}
-            {thongBao && (
-              <div
-                style={{
-                  position: "absolute",
-                  bottom: 16,
-                  left: 0,
-                  right: 0,
-                  textAlign: "center",
-                  color: "#fff",
-                  font: "18px sans-serif",
-                  textShadow: "0 0 6px #000",
-                  zIndex: 3,
-                }}
-              >
-                {thongBao}
-              </div>
+            {goiYKieu && (
+              <span className="goi-y" role="status">
+                {goiYKieu}
+              </span>
             )}
           </>
         )}
+      </header>
 
-        {/* Đếm ngược (SF01): nằm trên cùng, khung hình lấy từ lớp dưới */}
-        {dang && (
-          <div
-            style={{
-              position: "absolute",
-              inset: 0,
-              display: "flex",
-              flexDirection: "column",
-              alignItems: "center",
-              justifyContent: "center",
-              pointerEvents: "none",
-              zIndex: 4,
-            }}
-          >
+      <div className="than">
+        <section className="cot-trai">
+          <div className="vung" ref={vungRef}>
+            {/* Sân khấu: ẩn (không gỡ) khi chỉnh ảnh để giữ webcam và vòng Konva chạy */}
             <div
-              style={{
-                fontSize: 180,
-                fontWeight: 700,
-                color: "#fff",
-                textShadow: "0 0 16px #000",
-                lineHeight: 1,
-              }}
+              className="san-khau"
+              style={{ width: RONG * heSoSK, height: CAO * heSoSK, display: dangSua ? "none" : "block" }}
             >
-              {conLai}
-            </div>
-            <div style={{ color: "#fff", fontSize: 20, textShadow: "0 0 8px #000", marginTop: 8 }}>
-              {kieu === 1 ? "Ảnh đơn" : `Khung ${chiSo + 1}/${kieu}`}
-            </div>
-          </div>
-        )}
-
-        {!sanSang && (
-          <div
-            style={{
-              position: "absolute",
-              inset: 0,
-              display: "flex",
-              flexDirection: "column",
-              alignItems: "center",
-              justifyContent: "center",
-              gap: 12,
-              color: "#fff",
-              padding: 24,
-              textAlign: "center",
-            }}
-          >
-            <p>{THONG_BAO[trangThai]}</p>
-            {trangThai !== "DANG_KHOI_DONG" && <button onClick={thuLai}>Thử lại</button>}
-          </div>
-        )}
-      </div>
-
-      {/* Bảng điều khiển: kiểu chụp, nút, khung đã chụp, kết quả */}
-      {sanSang && (
-                <div
-          style={{
-            marginTop: 12,
-            display: "flex",
-            flexDirection: "column",
-            gap: 12,
-            position: "relative",
-            zIndex: 5, // luôn nằm trên mọi lớp absolute của khung canvas
-          }}
-        >
-          <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-            {KIEU_OPTIONS.map((o) => (
-              <button
-                key={o.k}
-                onClick={() => setKieu(o.k)}
-                disabled={dang}
-                style={{ fontWeight: kieu === o.k ? 700 : 400 }}
-              >
-                {o.nhan}
-              </button>
-            ))}
-            <button onClick={batChup} disabled={dang}>
-              Chụp (nút)
-            </button>
-                       <button onClick={datLai} disabled={dang}>
-              Xóa & đặt lại
-            </button>
-                        <button
-              onClick={() => {
-                mucPhongRef.current = 1;
-                setMucPhongHienThi(1);
-              }}
-              disabled={dang}
-            >
-              Zoom 1x
-            </button>
-          </div>
-
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", color: "#fff", font: "13px sans-serif" }}>
-            <span>Khung ảnh (áp dụng cho lần chụp tiếp theo):</span>
-            <button
-              onClick={() => void khungAnh.chon(null)}
-              disabled={dang}
-              style={{ fontWeight: khungAnh.khungChon === null ? 700 : 400 }}
-            >
-              Mặc định
-            </button>
-            {thuVienMau.khung.map((k) => (
-              <button
-                key={k.ma_mau}
-                onClick={() => void khungAnh.chon(k.ma_mau)}
-                disabled={dang}
-                title={k.ten_mau}
-                style={{
-                  width: 48,
-                  height: 48,
-                  padding: 2,
-                  outline: khungAnh.khungChon === k.ma_mau ? "3px solid #fff" : undefined,
-                }}
-              >
-                <img src={urlTepMau(k.ma_mau, "nho")} alt={k.ten_mau} style={{ maxWidth: "100%", maxHeight: "100%" }} />
-              </button>
-            ))}
-            {khungAnh.dangTai && <span>Đang tải khung...</span>}
-            {khungAnh.loi && <span role="alert" style={{ color: "#fc6" }}>{khungAnh.loi}</span>}
-            {thuVienMau.trangThai === "LOI" && (
-              <>
-                <span style={{ color: "#fc6" }}>Thư viện mẫu không tải được, dùng khung mặc định.</span>
-                <button onClick={thuVienMau.taiLai}>Tải lại</button>
-              </>
-            )}
-          </div>
-
-          {sanSang && !(ketQua !== null && !dang) && (
-            <div
-              style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", color: "#fff", font: "13px sans-serif" }}
-            >
-              <span>Bút vẽ khi chụp (giơ ngón trỏ hoặc bật bút chuột):</span>
-              {MAU_BUT.map((m) => (
-                <button
-                  key={m}
-                  onClick={() => setMauVeCap(m)}
-                  aria-label={`Màu ${m}`}
-                  style={{
-                    width: 22,
-                    height: 22,
-                    padding: 0,
-                    borderRadius: "50%",
-                    background: m,
-                    border: mauVeCap === m ? "3px solid #fff" : "1px solid #888",
-                  }}
-                />
-              ))}
-              {DO_DAY_BUT.map((d, i) => (
-                <button key={d.nhan} onClick={() => setDayVeCap(i)} style={{ fontWeight: dayVeCap === i ? 700 : 400 }}>
-                  {d.nhan}
-                </button>
-              ))}
-              <button onClick={() => setButChuot((b) => !b)} style={{ fontWeight: butChuot ? 700 : 400 }}>
-                Bút chuột: {butChuot ? "Bật" : "Tắt"}
-              </button>
-              <button onClick={hoanTacNetVeCap}>Hoàn tác nét</button>
-              <button onClick={xoaNetVeCap}>Xóa nét vẽ</button>
-            </div>
-          )}
-
-          {(thongBaoKieu || (soNgonGiu !== 0 && choPhepDoiKieu && soNgonGiu !== kieu)) && (
-            <p style={{ margin: 0, color: "#fff", font: "13px sans-serif" }}>
-              {thongBaoKieu || `Giữ nguyên ${soNgonGiu} ngón để chọn dải ${soNgonGiu} khung...`}
-            </p>
-          )}
-
-          {loi && (
-            <p role="alert" style={{ color: "#f66", margin: 0 }}>
-              {loi}
-            </p>
-          )}
-
-          {khung.some((k) => k !== null) && (
-            <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
-              {khung.map((_, i) => (
-                <div key={i} style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-                  {thumbs[i] ? (
-                    <img src={thumbs[i] ?? undefined} alt={`Khung ${i + 1}`} width={120} style={{ border: "1px solid #444" }} />
-                  ) : (
-                    <div style={{ width: 120, height: 90, background: "#333" }} />
-                  )}
-                  <button onClick={() => chupLai(i)} disabled={dang}>
-                    Chụp lại {kieu === 1 ? "" : i + 1}
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-
-          {ketQua && !dang && (
-            <div style={{ display: "flex", gap: 16, alignItems: "flex-start", flexWrap: "wrap" }}>
-              <CanvasTuongTac
-                anh={anhHienThi}
-                maxW={480}
-                maxH={520}
-                khungCat={khungCat}
-                tiLe={tiLeCat}
-                onDoiKhungCat={doiKhungCat}
-                cheDoVe={(dangVeVung && !dangXemVung) || dangBut}
-                net={net}
-                khepKin={dangBut ? false : khepKin}
-                kieuNet={dangBut ? { mau: mauBut, day: dayPx } : null}
-                onDoiNet={doiNet}
-                sticker={stickerHienTai}
-                onDoiSticker={doiSticker}
-              />
-              <CameraNho
-                video={video}
-                thongTinRef={thongTinRef}
-                latGuong={LAT_GUONG}
-                daoTay={daoTay}
-                cheDoSticker={stickerHienTai !== null}
-              />
-
               <div
                 style={{
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: 8,
-                  minWidth: 260,
-                  position: "sticky",
-                  top: 8,
-                  alignSelf: "flex-start",
+                  position: "absolute",
+                  left: 0,
+                  top: 0,
+                  width: RONG,
+                  height: CAO,
+                  transform: `scale(${heSoSK})`,
+                  transformOrigin: "0 0",
+                  background: "#111",
+                  overflow: "hidden",
                 }}
               >
-                <fieldset
-                  disabled={dangMayXuLy}
-                  style={{ border: 0, padding: 0, margin: 0, minWidth: 0, display: "flex", flexDirection: "column", gap: 8 }}
+                {/* Nền mờ: hiện ra khi phóng nhỏ */}
+                {sanSang && (
+                  <video
+                    ref={videoNenRef}
+                    autoPlay
+                    playsInline
+                    muted
+                    style={{
+                      position: "absolute",
+                      top: -40,
+                      left: -40,
+                      width: RONG + 80,
+                      height: CAO + 80,
+                      objectFit: "cover",
+                      filter: "blur(24px) brightness(0.55)",
+                      transform: LAT_GUONG ? "scaleX(-1)" : "none",
+                      zIndex: 0,
+                    }}
+                  />
+                )}
+
+                {/* Canvas lật bằng CSS: ảnh, khung xương và nét vẽ luôn khớp nhau */}
+                <div
+                  style={{
+                    position: "absolute",
+                    inset: 0,
+                    transform: LAT_GUONG ? "scaleX(-1)" : "none",
+                    transformOrigin: "center",
+                    zIndex: 1,
+                  }}
                 >
-                <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                  <button onClick={hoanTac} disabled={!coTheHoanTac}>
-                    Hoàn tác
-                  </button>
-                  <button onClick={lamLai} disabled={!coTheLamLai || dangXem}>
-                    Làm lại
-                  </button>
-                  <button onClick={taiVe} disabled={dangXem}>
-                    Tải ảnh về
-                  </button>
-                  <NutLuuThuVien
-                    anhGoc={ketQua}
-                    anhChinhSua={anhHienTai}
-                    buoc={lichSu.buoc}
-                    conTro={lichSu.conTro}
-                    khoa={dangXem}
-                    onYeuCauDangNhap={onYeuCauDangNhap}
+                  <Stage width={RONG} height={CAO}>
+                    <Layer ref={lopDuoiRef} listening={false}>
+                      {sanSang && video && (
+                        <KImage
+                          ref={imgRef}
+                          image={video}
+                          x={RONG / 2}
+                          y={CAO / 2}
+                          offsetX={RONG / 2}
+                          offsetY={CAO / 2}
+                          width={RONG}
+                          height={CAO}
+                        />
+                      )}
+                    </Layer>
+                    <Layer ref={lopTrenRef} listening={false}>
+                      <Shape sceneFunc={veNet} strokeWidth={6} lineCap="round" lineJoin="round" listening={false} />
+                      <Shape sceneFunc={veTay} listening={false} />
+                      <Shape sceneFunc={veTienTrinh} strokeWidth={8} lineCap="round" listening={false} />
+                    </Layer>
+                  </Stage>
+                </div>
+
+                <video ref={videoRef} playsInline muted style={{ display: "none" }} />
+
+                {sanSang && butChuot && !(ketQua !== null && !dang) && (
+                  <div
+                    onPointerDown={batDauNetChuot}
+                    onPointerMove={diNetChuot}
+                    onPointerUp={ketThucNetChuot}
+                    onPointerCancel={ketThucNetChuot}
+                    style={{ position: "absolute", inset: 0, zIndex: 3, cursor: "crosshair", touchAction: "none" }}
+                  />
+                )}
+              </div>
+
+              {/* Lớp phủ không co theo tỉ lệ: chữ luôn đọc được */}
+              {sanSang && (
+                <>
+                  <div className="ngoai-khung trai" aria-hidden />
+                  <div className="ngoai-khung phai" aria-hidden />
+                  <div className="vien-tay" data-tay={coTay} />
+
+                  <div className="hud hud-tl">
+                    <span className={`chip ${coTay ? "chip-tay" : ""}`}>
+                      <i className="cham" />
+                      {coTay ? "Thấy bàn tay" : "Chưa thấy bàn tay"}
+                    </span>
+                    <span className="hud-phu">
+                      {fps} FPS · AI {fpsAI} FPS · Phóng {mucPhongHienThi.toFixed(2)}×
+                    </span>
+                    {trangThaiAI === "DANG_TAI" && <span className="hud-phu">Đang tải mô hình nhận diện tay...</span>}
+                    {trangThaiAI === "LOI" && (
+                      <span className="chip chip-loi">Không tải được mô hình nhận diện. Hãy dùng nút bấm.</span>
+                    )}
+                  </div>
+                  <div className="hud hud-tr">
+                    <span className="hud-phu">
+                      {NHAN_CU_CHI[kieuCuChi]} · {NHAN_ST1[trangThaiST1]}
+                    </span>
+                  </div>
+
+                  {anhSangYeu && (
+                    <div className="canh-bao-sang" role="status">
+                      {`Ánh sáng yếu (${doSang}/255). Hãy bật thêm đèn hoặc quay về phía nguồn sáng.`}
+                      <br />
+                      Nếu cử chỉ không nhận được, hãy dùng nút bấm bên dưới.
+                    </div>
+                  )}
+                  {thongBao && <div className="nhan-cu-chi">{thongBao}</div>}
+                </>
+              )}
+
+              {/* Đếm ngược (SF01): nằm trên cùng, khung hình lấy từ lớp dưới */}
+              {dang && (
+                <div className="dem-nguoc">
+                  <div className="so" key={conLai}>
+                    {conLai}
+                  </div>
+                  <div className="nhan">{kieu === 1 ? "Ảnh đơn" : `Khung ${chiSo + 1}/${kieu}`}</div>
+                </div>
+              )}
+
+              {!sanSang && (
+                <div className="loi-webcam">
+                  <p>{THONG_BAO[trangThai]}</p>
+                  {trangThai !== "DANG_KHOI_DONG" && (
+                    <button className="nut-chinh" onClick={thuLai}>
+                      Thử lại
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Chỉnh sửa: ảnh kết quả đặt trên tờ giấy ảnh */}
+            <div className="vung-sua" style={{ display: dangSua ? "flex" : "none" }}>
+              {ketQua && !dang && (
+                <div className="giay">
+                  <CanvasTuongTac
+                    anh={anhHienThi}
+                    maxW={Math.max(240, vung.w - 48)}
+                    maxH={Math.max(240, vung.h - 48)}
+                    khungCat={khungCat}
+                    tiLe={tiLeCat}
+                    onDoiKhungCat={doiKhungCat}
+                    cheDoVe={(dangVeVung && !dangXemVung) || dangBut}
+                    net={net}
+                    khepKin={dangBut ? false : khepKin}
+                    kieuNet={dangBut ? { mau: mauBut, day: dayPx } : null}
+                    onDoiNet={doiNet}
+                    sticker={stickerHienTai}
+                    onDoiSticker={doiSticker}
                   />
                 </div>
+              )}
+            </div>
+          </div>
 
-                <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                  <button onClick={() => xoay(-90)} disabled={mau !== null || dangBanKhac}>
-                    Xoay trái 90°
-                  </button>
-                  <button onClick={() => xoay(90)} disabled={mau !== null || dangBanKhac}>
-                    Xoay phải 90°
-                  </button>
-                  <button onClick={moChinhMau} disabled={dangXoay || mau !== null || dangBanKhac}>
-                    Chỉnh màu
-                  </button>
-                  <button onClick={moCat} disabled={dangXem || dangBanKhac}>
-                    Cắt
-                  </button>
-                  <button onClick={batVeVung} disabled={dangXem || dangBanKhac}>
-                    Vẽ vùng cắt
-                  </button>
-                  <button onClick={batBut} disabled={dangXem || dangBanKhac}>
-                    Bút vẽ
-                  </button>
+          {sanSang && (
+            <div className="thanh-chup">
+              <button className="nut-chinh" onClick={batChup} disabled={dang}>
+                {ketQua ? "Chụp ảnh mới" : "Chụp"}
+              </button>
+              {!ketQua && <span className="goi-y">Hoặc giơ chữ V và giữ yên.</span>}
+              <div className="nhom">
+                {!dangSua && (
                   <button
-                    onClick={moSticker}
-                    disabled={dangXem || dangBanKhac || thuVienMau.trangThai === "LOI"}
-                    title={thuVienMau.trangThai === "LOI" ? "Thư viện sticker không tải được" : undefined}
+                    onClick={() => {
+                      mucPhongRef.current = 1;
+                      setMucPhongHienThi(1);
+                    }}
+                    disabled={dang}
                   >
-                    Sticker
+                    Về cỡ gốc
+                  </button>
+                )}
+                <button onClick={datLai} disabled={dang}>
+                  Làm lại từ đầu
+                </button>
+              </div>
+            </div>
+          )}
+        </section>
+
+        {sanSang && (
+          <aside className="cot-phai">
+            {dangSua && (
+              <div className="camera-dinh">
+                <CameraNho
+                  video={video}
+                  thongTinRef={thongTinRef}
+                  latGuong={LAT_GUONG}
+                  daoTay={daoTay}
+                  cheDoSticker={stickerHienTai !== null}
+                />
+              </div>
+            )}
+
+            <section className="muc">
+              <h3>Khung ảnh</h3>
+              <p className="ghi-chu">Áp dụng cho lần chụp tiếp theo.</p>
+              <div className="hang">
+                <button
+                  onClick={() => void khungAnh.chon(null)}
+                  disabled={dang}
+                  aria-pressed={khungAnh.khungChon === null}
+                >
+                  Mặc định
+                </button>
+                {thuVienMau.khung.map((k) => (
+                  <button
+                    key={k.ma_mau}
+                    className="o-khung"
+                    onClick={() => void khungAnh.chon(k.ma_mau)}
+                    disabled={dang}
+                    title={k.ten_mau}
+                    aria-pressed={khungAnh.khungChon === k.ma_mau}
+                  >
+                    <img src={urlTepMau(k.ma_mau, "nho")} alt={k.ten_mau} />
+                  </button>
+                ))}
+              </div>
+              {khungAnh.dangTai && <span className="ghi-chu">Đang tải khung...</span>}
+              {khungAnh.loi && (
+                <span role="alert" className="thong-canh-bao">
+                  {khungAnh.loi}
+                </span>
+              )}
+              {thuVienMau.trangThai === "LOI" && !dangSua && (
+                <div className="hang">
+                  <span className="thong-canh-bao">Thư viện mẫu không tải được, dùng khung mặc định.</span>
+                  <button onClick={thuVienMau.taiLai}>Tải lại</button>
+                </div>
+              )}
+            </section>
+
+            {!dangSua && (
+              <section className="muc">
+                <h3>Bút vẽ khi chụp</h3>
+                <p className="ghi-chu">Giơ ngón trỏ hoặc bật bút chuột để vẽ lên ảnh.</p>
+                <div className="hang">
+                  {MAU_BUT.map((m) => (
+                    <button
+                      key={m}
+                      className="cham-mau"
+                      onClick={() => setMauVeCap(m)}
+                      aria-label={`Màu ${m}`}
+                      aria-pressed={mauVeCap === m}
+                      style={{ background: m }}
+                    />
+                  ))}
+                </div>
+                <div className="hang">
+                  {DO_DAY_BUT.map((d, i) => (
+                    <button key={d.nhan} onClick={() => setDayVeCap(i)} aria-pressed={dayVeCap === i}>
+                      {d.nhan}
+                    </button>
+                  ))}
+                  <button onClick={() => setButChuot((b) => !b)} aria-pressed={butChuot}>
+                    Bút chuột: {butChuot ? "Bật" : "Tắt"}
                   </button>
                 </div>
+                <div className="hang">
+                  <button onClick={hoanTacNetVeCap}>Hoàn tác nét</button>
+                  <button onClick={xoaNetVeCap}>Xóa nét vẽ</button>
+                </div>
+              </section>
+            )}
 
-                {thuVienMau.trangThai === "LOI" && (
-                  <div style={{ color: "#fc6", font: "13px sans-serif", display: "flex", gap: 8, alignItems: "center" }}>
-                    <span>Thư viện mẫu không tải được: Sticker bị khóa, Chỉnh màu chỉ còn thanh chỉnh thủ công.</span>
-                    <button onClick={thuVienMau.taiLai}>Tải lại</button>
-                  </div>
-                )}
+            {loi && (
+              <section className="muc">
+                <p role="alert" className="thong-loi">
+                  {loi}
+                </p>
+              </section>
+            )}
 
-                {mau && (
-                  <div style={{ display: "flex", flexDirection: "column", gap: 6, color: "#fff", font: "13px sans-serif" }}>
-                    <label>
-                      Độ sáng {mau.sang}%
-                      <input
-                        type="range"
-                        min={50}
-                        max={150}
-                        value={mau.sang}
-                        onChange={(e) => datMau({ sang: Number(e.target.value) })}
-                        style={{ width: "100%" }}
-                      />
-                    </label>
-                    <label>
-                      Tương phản {mau.tuongPhan}%
-                      <input
-                        type="range"
-                        min={50}
-                        max={150}
-                        value={mau.tuongPhan}
-                        onChange={(e) => datMau({ tuongPhan: Number(e.target.value) })}
-                        style={{ width: "100%" }}
-                      />
-                    </label>
-                    <label>
-                      Bão hòa {mau.baoHoa}%
-                      <input
-                        type="range"
-                        min={0}
-                        max={200}
-                        value={mau.baoHoa}
-                        onChange={(e) => datMau({ baoHoa: Number(e.target.value) })}
-                        style={{ width: "100%" }}
-                      />
-                    </label>
-                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                      <button
-                        onClick={() => datMau({ boLoc: "KHONG" })}
-                        style={{ fontWeight: mau.boLoc === "KHONG" ? 700 : 400 }}
-                      >
-                        {NHAN_BO_LOC.KHONG}
+            {khung.some((k) => k !== null) && (
+              <section className="muc">
+                <h3>Khung đã chụp</h3>
+                <div className="luoi-khung">
+                  {khung.map((_, i) => (
+                    <div key={i} className="o-khung-chup">
+                      {thumbs[i] ? (
+                        <img src={thumbs[i] ?? undefined} alt={`Khung ${i + 1}`} />
+                      ) : (
+                        <div className="khung-trong" />
+                      )}
+                      <button onClick={() => chupLai(i)} disabled={dang}>
+                        {kieu === 1 ? "Chụp lại" : `Chụp lại khung ${i + 1}`}
                       </button>
-                      {thuVienMau.boLoc.map((m) => {
-                        const t = m.tham_so;
-                        if (!t) return null;
-                        return (
-                          <button
-                            key={m.ma_mau}
-                            onClick={() => datBoLoc(t)}
-                            style={{ fontWeight: giongMau(mau, { loai: "MAU", ...t }) ? 700 : 400 }}
-                          >
-                            {m.ten_mau}
-                          </button>
-                        );
-                      })}
                     </div>
-                  </div>
-                )}
+                  ))}
+                </div>
+              </section>
+            )}
 
-                {dangCat && (
-                  <div
-                    style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", color: "#fff", font: "13px sans-serif" }}
-                  >
-                    <span>Tỉ lệ:</span>
-                    {TI_LE_CAT.map((t) => (
-                      <button
-                        key={t.nhan}
-                        onClick={() => chonTiLe(t.v)}
-                        style={{ fontWeight: tiLeCat === t.v ? 700 : 400 }}
-                      >
-                        {t.nhan}
-                      </button>
-                    ))}
-                    <span style={{ width: "100%" }}>Kéo 4 góc để đổi kích thước, kéo trong khung để di chuyển.</span>
+            {dangSua && (
+              <fieldset disabled={dangMayXuLy} className="nhom-sua">
+                <section className="muc">
+                  <div className="hang">
+                    <button onClick={hoanTac} disabled={!coTheHoanTac}>
+                      Hoàn tác
+                    </button>
+                    <button onClick={lamLai} disabled={!coTheLamLai || dangXem}>
+                      Làm lại
+                    </button>
+                    <button onClick={taiVe} disabled={dangXem}>
+                      Tải ảnh về
+                    </button>
+                    <NutLuuThuVien
+                      anhGoc={ketQua}
+                      anhChinhSua={anhHienTai}
+                      buoc={lichSu.buoc}
+                      conTro={lichSu.conTro}
+                      khoa={dangXem}
+                      onYeuCauDangNhap={onYeuCauDangNhap}
+                    />
                   </div>
-                )}
+                </section>
 
-                {dangVeVung && !dangXemVung && (
-                  <div
-                    style={{ display: "flex", flexDirection: "column", gap: 6, color: "#fff", font: "13px sans-serif" }}
-                  >
-                    <span>Giữ chuột và vẽ nét bao quanh vùng cần giữ, nối điểm cuối về gần điểm đầu.</span>
-                    {veXong && net.length > 1 && !khepKin && (
-                      <span role="alert" style={{ color: "#f66" }}>
-                        Nét vẽ chưa khép kín: vẽ lại sao cho điểm cuối chạm gần điểm đầu (chấm trắng).
-                      </span>
-                    )}
-                    <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                      <button onClick={taoVungCat} disabled={!khepKin}>
-                        Tạo vùng cắt
-                      </button>
-                      <button onClick={xoaNet} disabled={net.length === 0}>
-                        Xóa nét
-                      </button>
-                      <button onClick={thoatVeVung}>Thoát</button>
-                    </div>
+                <section className="muc">
+                  <h3>Màu, cắt và xoay</h3>
+                  <div className="hang">
+                    <button onClick={moChinhMau} disabled={dangXoay || mau !== null || dangBanKhac}>
+                      Chỉnh màu
+                    </button>
+                    <button onClick={() => xoay(-90)} disabled={mau !== null || dangBanKhac}>
+                      Xoay trái 90°
+                    </button>
+                    <button onClick={() => xoay(90)} disabled={mau !== null || dangBanKhac}>
+                      Xoay phải 90°
+                    </button>
+                    <button onClick={moCat} disabled={dangXem || dangBanKhac}>
+                      Cắt
+                    </button>
+                    <button onClick={batVeVung} disabled={dangXem || dangBanKhac}>
+                      Vẽ vùng cắt
+                    </button>
                   </div>
-                )}
 
-                {dangBut && (
-                  <div
-                    style={{ display: "flex", flexDirection: "column", gap: 8, color: "#fff", font: "13px sans-serif" }}
-                  >
-                    <span>
-                      Giữ chuột và kéo để vẽ, hoặc giơ ngón trỏ: toàn khung webcam tương ứng toàn ảnh. Hạ tay để kết thúc nét.
-                    </span>
-                    <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                      {MAU_BUT.map((m) => (
-                        <button
-                          key={m}
-                          onClick={() => setMauBut(m)}
-                          aria-label={`Màu ${m}`}
-                          style={{
-                            width: 26,
-                            height: 26,
-                            padding: 0,
-                            borderRadius: "50%",
-                            background: m,
-                            border: mauBut === m ? "3px solid #fff" : "1px solid #888",
-                          }}
+                  {mau && (
+                    <div className="phu">
+                      <label className="truot">
+                        <span className="truot-nhan">
+                          Độ sáng <b>{mau.sang}%</b>
+                        </span>
+                        <input
+                          type="range"
+                          min={50}
+                          max={150}
+                          value={mau.sang}
+                          onChange={(e) => datMau({ sang: Number(e.target.value) })}
                         />
-                      ))}
-                    </div>
-                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                      {DO_DAY_BUT.map((d, i) => (
-                        <button key={d.nhan} onClick={() => setDayBut(i)} style={{ fontWeight: dayBut === i ? 700 : 400 }}>
-                          {d.nhan}
+                      </label>
+                      <label className="truot">
+                        <span className="truot-nhan">
+                          Tương phản <b>{mau.tuongPhan}%</b>
+                        </span>
+                        <input
+                          type="range"
+                          min={50}
+                          max={150}
+                          value={mau.tuongPhan}
+                          onChange={(e) => datMau({ tuongPhan: Number(e.target.value) })}
+                        />
+                      </label>
+                      <label className="truot">
+                        <span className="truot-nhan">
+                          Bão hòa <b>{mau.baoHoa}%</b>
+                        </span>
+                        <input
+                          type="range"
+                          min={0}
+                          max={200}
+                          value={mau.baoHoa}
+                          onChange={(e) => datMau({ baoHoa: Number(e.target.value) })}
+                        />
+                      </label>
+                      <div className="hang">
+                        <button onClick={() => datMau({ boLoc: "KHONG" })} aria-pressed={mau.boLoc === "KHONG"}>
+                          {NHAN_BO_LOC.KHONG}
                         </button>
-                      ))}
-                      <button onClick={thoatBut}>Thoát</button>
+                        {thuVienMau.boLoc.map((m) => {
+                          const t = m.tham_so;
+                          if (!t) return null;
+                          return (
+                            <button
+                              key={m.ma_mau}
+                              onClick={() => datBoLoc(t)}
+                              aria-pressed={giongMau(mau, { loai: "MAU", ...t })}
+                            >
+                              {m.ten_mau}
+                            </button>
+                          );
+                        })}
+                      </div>
                     </div>
-                  </div>
-                )}
+                  )}
 
-                {dangMoSticker && (
-                  <div
-                    style={{ display: "flex", flexDirection: "column", gap: 8, color: "#fff", font: "13px sans-serif" }}
-                  >
-                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap", maxWidth: 300 }}>
-                      {STICKER_EMOJI.map((e) => (
-                        <button key={e} onClick={() => chonSticker(e)} style={{ fontSize: 22, width: 42, height: 42 }}>
-                          {e}
-                        </button>
-                      ))}
-                    </div>
-                    {thuVienMau.sticker.length > 0 && (
-                      <div style={{ display: "flex", gap: 6, flexWrap: "wrap", maxWidth: 300 }}>
-                        {thuVienMau.sticker.map((m) => (
-                          <button
-                            key={m.ma_mau}
-                            onClick={() => void chonStickerMau(m)}
-                            disabled={dangTaiMau !== null}
-                            title={m.ten_mau}
-                            style={{ width: 42, height: 42, padding: 2 }}
-                          >
-                            <img
-                              src={urlTepMau(m.ma_mau, "nho")}
-                              alt={m.ten_mau}
-                              style={{ maxWidth: "100%", maxHeight: "100%" }}
-                            />
+                  {dangCat && (
+                    <div className="phu">
+                      <div className="hang">
+                        <span className="ghi-chu">Tỉ lệ:</span>
+                        {TI_LE_CAT.map((t) => (
+                          <button key={t.nhan} onClick={() => chonTiLe(t.v)} aria-pressed={tiLeCat === t.v}>
+                            {t.nhan}
                           </button>
                         ))}
                       </div>
-                    )}
-                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", maxWidth: 300 }}>
-                      <label style={{ cursor: "pointer", border: "1px solid #888", borderRadius: 4, padding: "4px 8px" }}>
-                        Tải ảnh lên
-                        <input
-                          type="file"
-                          accept="image/png,image/jpeg,image/webp,image/gif"
-                          multiple
-                          onChange={taiAnhSticker}
-                          style={{ display: "none" }}
-                        />
-                      </label>
-                      {anhTai.map((a) => (
-                        <button key={a.id} onClick={() => chonSticker(a.id)} style={{ width: 42, height: 42, padding: 2 }}>
-                          <img src={a.url} alt="Ảnh đã tải lên" style={{ maxWidth: "100%", maxHeight: "100%" }} />
-                        </button>
-                      ))}
+                      <p className="ghi-chu">Kéo 4 góc để đổi kích thước, kéo trong khung để di chuyển.</p>
                     </div>
-                    {loiTai && (
-                      <span role="alert" style={{ color: "#f66" }}>
-                        {loiTai}
-                      </span>
-                    )}
-                    {stickerHienTai && (
-                      <>
-                        <label>
-                          Cỡ {Math.round((stickerHienTai.coChu / canhNho) * 100)}%
-                          <input
-                            type="range"
-                            min={5}
-                            max={60}
-                            value={Math.round((stickerHienTai.coChu / canhNho) * 100)}
-                            onChange={(e) => suaSticker({ coChu: (Number(e.target.value) / 100) * canhNho }, "sticker-co")}
-                            style={{ width: "100%" }}
-                          />
-                        </label>
-                        <label>
-                          Xoay {Math.round(stickerHienTai.goc)}°
-                          <input
-                            type="range"
-                            min={-180}
-                            max={180}
-                            value={Math.round(stickerHienTai.goc)}
-                            onChange={(e) => suaSticker({ goc: Number(e.target.value) }, "sticker-goc")}
-                            style={{ width: "100%" }}
-                          />
-                        </label>
-                      </>
-                    )}
-                    <span>
-                      Ngón trỏ: di chuyển sticker. Bàn tay trái (mở tay): dịch sang phải = to dần, sang trái = nhỏ dần. Bàn
-                      tay phải (mở tay): dịch sang phải = xoay theo chiều kim đồng hồ, sang trái = ngược chiều. Rồi Xác nhận;
-                      chọn tiếp để dán thêm.
-                    </span>
-                    <button onClick={() => setDaoTay((v) => !v)} style={{ alignSelf: "flex-start" }}>
-                      Đảo tay trái/phải
+                  )}
+
+                  {dangVeVung && !dangXemVung && (
+                    <div className="phu">
+                      <p className="ghi-chu">
+                        Giữ chuột và vẽ nét bao quanh vùng cần giữ, nối điểm cuối về gần điểm đầu.
+                      </p>
+                      {veXong && net.length > 1 && !khepKin && (
+                        <span role="alert" className="thong-loi">
+                          Nét vẽ chưa khép kín: vẽ lại sao cho điểm cuối chạm gần điểm đầu (chấm trắng).
+                        </span>
+                      )}
+                      <div className="hang">
+                        <button onClick={taoVungCat} disabled={!khepKin}>
+                          Tạo vùng cắt
+                        </button>
+                        <button onClick={xoaNet} disabled={net.length === 0}>
+                          Xóa nét
+                        </button>
+                        <button onClick={thoatVeVung}>Thoát</button>
+                      </div>
+                    </div>
+                  )}
+                </section>
+
+                <section className="muc">
+                  <h3>Vẽ và dán</h3>
+                  <div className="hang">
+                    <button onClick={batBut} disabled={dangXem || dangBanKhac}>
+                      Bút vẽ
                     </button>
-                    <button onClick={thoatSticker} style={{ alignSelf: "flex-start" }}>
-                      Thoát
+                    <button
+                      onClick={moSticker}
+                      disabled={dangXem || dangBanKhac || thuVienMau.trangThai === "LOI"}
+                      title={thuVienMau.trangThai === "LOI" ? "Thư viện sticker không tải được" : undefined}
+                    >
+                      Sticker
                     </button>
                   </div>
-                )}
 
-                <div style={{ display: "flex", flexDirection: "column", gap: 6, color: "#fff", font: "13px sans-serif" }}>
-                  <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                  {thuVienMau.trangThai === "LOI" && (
+                    <div className="hang">
+                      <span className="thong-canh-bao">
+                        Thư viện mẫu không tải được: Sticker bị khóa, Chỉnh màu chỉ còn thanh chỉnh thủ công.
+                      </span>
+                      <button onClick={thuVienMau.taiLai}>Tải lại</button>
+                    </div>
+                  )}
+
+                  {dangBut && (
+                    <div className="phu">
+                      <p className="ghi-chu">
+                        Giữ chuột và kéo để vẽ, hoặc giơ ngón trỏ: toàn khung webcam tương ứng toàn ảnh. Hạ tay để kết
+                        thúc nét.
+                      </p>
+                      <div className="hang">
+                        {MAU_BUT.map((m) => (
+                          <button
+                            key={m}
+                            className="cham-mau"
+                            onClick={() => setMauBut(m)}
+                            aria-label={`Màu ${m}`}
+                            aria-pressed={mauBut === m}
+                            style={{ background: m }}
+                          />
+                        ))}
+                      </div>
+                      <div className="hang">
+                        {DO_DAY_BUT.map((d, i) => (
+                          <button key={d.nhan} onClick={() => setDayBut(i)} aria-pressed={dayBut === i}>
+                            {d.nhan}
+                          </button>
+                        ))}
+                        <button onClick={thoatBut}>Thoát</button>
+                      </div>
+                    </div>
+                  )}
+
+                  {dangMoSticker && (
+                    <div className="phu">
+                      <div className="luoi-sticker">
+                        {STICKER_EMOJI.map((e) => (
+                          <button key={e} onClick={() => chonSticker(e)}>
+                            {e}
+                          </button>
+                        ))}
+                      </div>
+                      {thuVienMau.sticker.length > 0 && (
+                        <div className="luoi-sticker">
+                          {thuVienMau.sticker.map((m) => (
+                            <button
+                              key={m.ma_mau}
+                              onClick={() => void chonStickerMau(m)}
+                              disabled={dangTaiMau !== null}
+                              title={m.ten_mau}
+                            >
+                              <img src={urlTepMau(m.ma_mau, "nho")} alt={m.ten_mau} />
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                      <div className="hang">
+                        <label className="nut-tep">
+                          Tải ảnh lên
+                          <input
+                            className="an-nhap"
+                            type="file"
+                            accept="image/png,image/jpeg,image/webp,image/gif"
+                            multiple
+                            onChange={taiAnhSticker}
+                          />
+                        </label>
+                      </div>
+                      {anhTai.length > 0 && (
+                        <div className="luoi-sticker">
+                          {anhTai.map((a) => (
+                            <button key={a.id} onClick={() => chonSticker(a.id)}>
+                              <img src={a.url} alt="Ảnh đã tải lên" />
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                      {loiTai && (
+                        <span role="alert" className="thong-loi">
+                          {loiTai}
+                        </span>
+                      )}
+                      {stickerHienTai && (
+                        <>
+                          <label className="truot">
+                            <span className="truot-nhan">
+                              Cỡ <b>{Math.round((stickerHienTai.coChu / canhNho) * 100)}%</b>
+                            </span>
+                            <input
+                              type="range"
+                              min={5}
+                              max={60}
+                              value={Math.round((stickerHienTai.coChu / canhNho) * 100)}
+                              onChange={(e) => suaSticker({ coChu: (Number(e.target.value) / 100) * canhNho }, "sticker-co")}
+                            />
+                          </label>
+                          <label className="truot">
+                            <span className="truot-nhan">
+                              Xoay <b>{Math.round(stickerHienTai.goc)}°</b>
+                            </span>
+                            <input
+                              type="range"
+                              min={-180}
+                              max={180}
+                              value={Math.round(stickerHienTai.goc)}
+                              onChange={(e) => suaSticker({ goc: Number(e.target.value) }, "sticker-goc")}
+                            />
+                          </label>
+                        </>
+                      )}
+                      <p className="ghi-chu">
+                        Ngón trỏ: di chuyển sticker. Mở bàn tay trái rồi dịch sang phải = to dần, sang trái = nhỏ dần. Mở
+                        bàn tay phải rồi dịch sang phải = xoay theo chiều kim đồng hồ, sang trái = ngược chiều. Rồi bấm
+                        Xác nhận; chọn tiếp để dán thêm.
+                      </p>
+                      <div className="hang">
+                        <button onClick={() => setDaoTay((v) => !v)}>Đảo tay trái/phải</button>
+                        <button onClick={thoatSticker}>Thoát</button>
+                      </div>
+                    </div>
+                  )}
+                </section>
+
+                <section className="muc">
+                  <h3>Xóa nền và làm nét</h3>
+                  <div className="hang">
                     <span>
                       Máy xử lý: <b style={{ color: mauTrangThai }}>{nhanTrangThai}</b>
                     </span>
@@ -1506,16 +1459,15 @@ export default function ManHinhHaiLop({ onYeuCauDangNhap }: { onYeuCauDangNhap?:
                       Kiểm tra lại
                     </button>
                   </div>
-                  <button
-                    onClick={() => chayMayChu("XOA_NEN")}
-                    disabled={lyDoXoaNen !== ""}
-                    title={lyDoXoaNen}
-                    style={{ alignSelf: "flex-start" }}
-                  >
-                    Xóa phông nền
-                  </button>
-                  <label>
-                    Mức làm nét {mucNet.toFixed(1)}
+                  <div className="hang">
+                    <button onClick={() => chayMayChu("XOA_NEN")} disabled={lyDoXoaNen !== ""} title={lyDoXoaNen}>
+                      Xóa phông nền
+                    </button>
+                  </div>
+                  <label className="truot">
+                    <span className="truot-nhan">
+                      Mức làm nét <b>{mucNet.toFixed(1)}</b>
+                    </span>
                     <input
                       type="range"
                       min={0}
@@ -1523,75 +1475,72 @@ export default function ManHinhHaiLop({ onYeuCauDangNhap }: { onYeuCauDangNhap?:
                       step={0.1}
                       value={mucNet}
                       onChange={(e) => setMucNet(Number(e.target.value))}
-                      style={{ width: "100%" }}
                     />
                   </label>
-                  <button
-                    onClick={() => chayMayChu("LAM_NET")}
-                    disabled={lyDoLamNet !== ""}
-                    title={lyDoLamNet}
-                    style={{ alignSelf: "flex-start" }}
-                  >
-                    Áp dụng làm nét
-                  </button>
+                  <div className="hang">
+                    <button onClick={() => chayMayChu("LAM_NET")} disabled={lyDoLamNet !== ""} title={lyDoLamNet}>
+                      Áp dụng làm nét
+                    </button>
+                  </div>
                   {(lyDoXoaNen || lyDoLamNet) && !dangMayXuLy && (
-                    <span style={{ color: "#fc6" }}>{lyDoXoaNen || lyDoLamNet}</span>
+                    <span className="thong-canh-bao">{lyDoXoaNen || lyDoLamNet}</span>
                   )}
                   {kieu !== 1 && (
-                    <span style={{ color: "#aaa" }}>
+                    <span className="ghi-chu">
                       Áp lên cả dải: viền trắng có thể thành trong suốt, kết quả trên dải ghép có thể kém hơn từng khung.
                     </span>
                   )}
                   {mayXuLy.loi && (
-                    <span role="alert" style={{ color: "#f66" }}>
+                    <span role="alert" className="thong-loi">
                       {mayXuLy.loi}
                     </span>
                   )}
-                </div>
+                </section>
 
                 {dangXem && (
-                  <div style={{ display: "flex", gap: 8 }}>
-                    <button onClick={xacNhanVaDon}>Xác nhận</button>
+                  <div className="thanh-xac-nhan">
+                    <button className="nut-xac-nhan" onClick={xacNhanVaDon}>
+                      Xác nhận
+                    </button>
                     <button onClick={huyXemTruoc}>Hủy</button>
                   </div>
                 )}
-                </fieldset>
-                {dangMayXuLy && (
-                  <div style={{ display: "flex", gap: 8, alignItems: "center", color: "#fff", font: "13px sans-serif" }}>
-                    <span>{mayXuLy.dangXuLy === "XOA_NEN" ? "Đang xóa phông nền..." : "Đang làm nét..."}</span>
-                    <button onClick={mayXuLy.dung}>Dừng</button>
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-          {daLuuUrl.length > 0 && (
-            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-              <div style={{ color: "#fff", font: "14px sans-serif" }}>
-                Ảnh đã chụp trong phiên ({daLuuUrl.length})
-              </div>
-              <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
-                {daLuuUrl.map((url, i) => (
-                  <div key={i} style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-                    <img
-                      src={url}
-                      alt={`Ảnh đã chụp ${i + 1}`}
-                      style={{ maxWidth: 160, maxHeight: 360, width: "auto", height: "auto", background: "#222", border: "1px solid #444" }}
-                    />
-                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                      <button onClick={() => moLaiAnh(i)} disabled={dang || dangXem || dangMayXuLy}>
-                        Chỉnh sửa
-                      </button>
-                      <button onClick={() => taiVeCanvas(daLuu[i].anh)}>Tải về</button>
-                      <button onClick={() => xoaAnhDaLuu(i)}>Xóa</button>
+              </fieldset>
+            )}
+
+            {dangMayXuLy && (
+              <section className="muc">
+                <div className="hang">
+                  <span>{mayXuLy.dangXuLy === "XOA_NEN" ? "Đang xóa phông nền..." : "Đang làm nét..."}</span>
+                  <button onClick={mayXuLy.dung}>Dừng</button>
+                </div>
+              </section>
+            )}
+
+            {daLuuUrl.length > 0 && (
+              <section className="muc">
+                <h3>Ảnh đã chụp trong phiên ({daLuuUrl.length})</h3>
+                <div className="luoi-phien">
+                  {daLuuUrl.map((url, i) => (
+                    <div key={i} className="o-khung-chup">
+                      <div className="giay-nho">
+                        <img src={url} alt={`Ảnh đã chụp ${i + 1}`} />
+                      </div>
+                      <div className="hang">
+                        <button onClick={() => moLaiAnh(i)} disabled={dang || dangXem || dangMayXuLy}>
+                          Chỉnh sửa
+                        </button>
+                        <button onClick={() => taiVeCanvas(daLuu[i].anh)}>Tải về</button>
+                        <button onClick={() => xoaAnhDaLuu(i)}>Xóa</button>
+                      </div>
                     </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
-      )}
+                  ))}
+                </div>
+              </section>
+            )}
+          </aside>
+        )}
+      </div>
     </div>
   );
 }
