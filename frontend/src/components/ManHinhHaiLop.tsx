@@ -1008,7 +1008,7 @@ export default function ManHinhHaiLop({ onYeuCauDangNhap }: { onYeuCauDangNhap?:
             {/* Chỉnh sửa: ảnh kết quả đặt trên tờ giấy ảnh */}
             <div className="vung-sua" style={{ display: dangSua ? "flex" : "none" }}>
               {ketQua && !dang && (
-                <div className="giay">
+                <div className={ketQua.dataset.coKhung ? "giay giay-khung" : "giay"}>
                   <CanvasTuongTac
                     anh={anhHienThi}
                     maxW={Math.max(240, vung.w - 48)}

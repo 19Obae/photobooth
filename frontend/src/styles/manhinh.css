@@ -99,3 +99,4 @@ button[aria-pressed="true"]:not(.phan-doan button) { background: #243746; border
 .nhom-sua { order: -1; }
 .camera-dinh canvas { max-width: 240px; margin: 0 auto; }
 .phan-doan button[aria-pressed="true"]:disabled { opacity: 0.85; }
+.giay-khung { padding: 0; background: transparent; box-shadow: 0 14px 44px rgba(0, 0, 0, 0.5); }
