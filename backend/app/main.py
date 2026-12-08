@@ -32,7 +32,13 @@ async def vong_doi(app: FastAPI):
     yield
 
 
-app = FastAPI(title="Photo Booth API", lifespan=vong_doi)
+app = FastAPI(
+    title="Photo Booth API",
+    lifespan=vong_doi,
+    docs_url="/docs" if cau_hinh.BAT_DOCS else None,
+    redoc_url="/redoc" if cau_hinh.BAT_DOCS else None,
+    openapi_url="/openapi.json" if cau_hinh.BAT_DOCS else None,
+)
 
 app.add_middleware(
     CORSMiddleware,

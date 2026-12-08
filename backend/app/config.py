@@ -14,6 +14,7 @@ class CauHinh(BaseSettings):
     ADMIN_EMAIL: str = ""
     ADMIN_PASSWORD: str = ""
     ADMIN_HO_TEN: str = "Quản trị viên"
+    BAT_DOCS: bool = True  # False ở môi trường triển khai: tắt /docs, /redoc, /openapi.json
 
 cau_hinh = CauHinh()
 

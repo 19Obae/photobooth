@@ -1,15 +1,30 @@
+# Chạy: docker compose up --build
+# Cần tệp .env cùng thư mục này (xem .env.example). Mở http://localhost:8080
 services:
   backend:
     build: ./backend
-    ports:
-      - "8000:8000"
-    env_file:
-      - ./backend/.env
-    volumes:
-      - ./backend/app:/srv/app          # sửa code là reload (dev)
-      - storage_data:/srv/storage       # DB + ảnh tồn tại qua các lần build
-    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
     restart: unless-stopped
+    environment:
+      JWT_SECRET: ${JWT_SECRET:?Hãy đặt JWT_SECRET trong .env}
+      JWT_EXPIRE_MINUTES: ${JWT_EXPIRE_MINUTES:-60}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:?Hãy đặt ADMIN_EMAIL trong .env}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Hãy đặt ADMIN_PASSWORD trong .env}
+      ADMIN_HO_TEN: ${ADMIN_HO_TEN:-Quản trị viên}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8080}
+      BAT_DOCS: ${BAT_DOCS:-false}
+    volumes:
+      - storage:/srv/storage        # CSDL SQLite, ảnh, bản sao lưu: giữ lại khi xóa container
+    expose:
+      - "8000"                      # chỉ mạng nội bộ; trình duyệt đi qua Nginx
+
+  frontend:
+    build: ./frontend
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "8080:80"
 
 volumes:
-  storage_data:
+  storage:

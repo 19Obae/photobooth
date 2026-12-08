@@ -47,14 +47,14 @@ photobooth/
 └── docker-compose.yml
 ```
 
-## Chạy thử (Backend)
+## Triển khai bằng Docker Compose
 
 ```bash
-cp backend/.env.example backend/.env
-docker-compose up --build
+cp .env.example .env
+docker compose up --build
 ```
 
-Kiểm tra: `GET http://localhost:8000/health` → `{"status":"ok"}`
+Trước khi chạy, đặt `JWT_SECRET` (khóa ngẫu nhiên) và `ADMIN_PASSWORD` trong `.env`. Mở ứng dụng tại `http://localhost:8080`; kiểm tra backend tại `http://localhost:8080/health`.
 
 ## API (hợp đồng hiện tại)
 
