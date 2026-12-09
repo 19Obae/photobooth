@@ -1,128 +1,56 @@
-\# CONTEXT: Frontend
-
-
-
-\## 1. Công nghệ
-
-\- Vite + React 19 + TypeScript, ESLint (React Compiler rules bật sẵn).
-
-\- Canvas: `konva`, `react-konva` (2 lớp: dưới = webcam, trên = nét vẽ/khung xương/tiến trình).
-
-\- AI: `@mediapipe/tasks-vision` (HandLandmarker, `numHands: 1`, GPU trước, lỗi thì CPU).
-
-\- Assets cục bộ: `public/wasm/` (4 file vision\_wasm\_\*), `public/models/hand\_landmarker.task` (\~7,8 MB).
-
-\- Biến môi trường: `VITE\_API\_URL` (trong `.env`, mẫu ở `.env.example`).
-
-
-
-\## 2. Cấu trúc
-src/
-
-├── App.tsx # render ManHinhHaiLop
-
-├── components/ManHinhHaiLop.tsx # màn hình chính, 2 lớp Konva, nền mờ, nút
-
-├── hooks/
-
-│ ├── useWebcam.ts # UC01.1: bật webcam, TrangThaiWebcam (E1, E2)
-
-│ ├── useCuChi.ts # nạp HandLandmarker, chạy vòng nhận diện, ST1
-
-│ └── useKiemTraAnhSang.ts # SF05: đo độ sáng từ khung webcam
-
-└── gesture/
-
-├── cauHinhCuChi.ts # CauHinhCuChi + CAU\_HINH\_MAC\_DINH
-
-├── nhanDienCuChi.ts # laVSign, laNgonTroGio, phanLoaiCuChi, tinhDoChumToanBan, mucPhongTuChum
-
-└── mayTrangThaiST1.ts # MayTrangThaiST1: Chờ → Đang giữ → Xác nhận → Khoảng nghỉ
-
-
-\## 3. Cử chỉ đã chốt
-
-| Cử chỉ | Nhận diện | Hành động | Màu khung |
-
-|---|---|---|---|
-
-| Chụp | V-sign (trỏ + giữa duỗi, 3 ngón còn lại gập) | Giữ 0,7 s → phát lệnh chụp, nghỉ 3 s, phải hạ tay mới chụp tiếp | vàng `#ffd400` |
-
-| Zoom | Một tay, không thuộc hai nhóm trên | Chụm càng sâu càng phóng to (0,6x–3x), mở càng rộng càng nhỏ | xanh dương `#00c8ff` |
-
-| Vẽ | Chỉ ngón trỏ duỗi | Ghi đầu ngón trỏ (landmark 8) thành nét hồng; đổi cử chỉ thì tách nét | hồng `#ff4fd8` |
-
-| (không cử chỉ) | Tay có nhưng không khớp | — | xanh lá `#00ff88` |
-
-
-
-Nút thay thế: "Chụp (nút)" phát cùng lệnh chụp, "Xóa nét \& đặt lại" xóa nét và đưa phóng về 1x.
-
-
-
-\## 4. Ngưỡng hiện hành (cần chỉnh khi thử thật)
-
-| Tham số | File | Giá trị |
-
-|---|---|---|
-
-| `thoiGianGiuOnDinhMs` | cauHinhCuChi.ts | 700 |
-
-| `khoangNghiGiuaHaiLanChupMs` | cauHinhCuChi.ts | 3000 |
-
-| `nguongNhanBietCuChi` | cauHinhCuChi.ts | 0,6 |
-
-| `NGUONG\_GIAN\_NGON` (V-sign) | nhanDienCuChi.ts | 0,3 |
-
-| `HE\_SO\_DUOI` | nhanDienCuChi.ts | 1,1 |
-
-| `CHUM\_TOAN\_MAX` / `MO\_TOAN\_MIN` | nhanDienCuChi.ts | 0,35 / 0,9 |
-
-| `MUC\_PHONG\_MIN` / `MAX` | nhanDienCuChi.ts | 0,6 / 3 |
-
-| `NGUONG\_YEU` / `NGUONG\_DU` (sáng) | useKiemTraAnhSang.ts | 60 / 80 |
-
-
-
-\## 5. Quy ước kỹ thuật (tránh lỗi đã gặp)
-
-\- Không đọc `ref.current` trong lúc render. Dữ liệu đổi mỗi khung đặt trong ref (`thongTinRef`), vòng vẽ dùng `Konva.Animation`.
-
-\- Không set state mỗi khung trừ khi cần hiển thị; FPS và mức phóng cập nhật mỗi giây.
-
-\- Lật gương chỉ một chỗ: CSS `scaleX(-1)` trên container canvas (`LAT\_GUONG`). Không dùng `scaleX` của Konva.
-
-\- Chống `NaN`: mọi giá trị đưa vào Konva phải kiểm tra `Number.isFinite`.
-
-\- Nền mờ: thẻ `<video>` thứ hai cùng luồng webcam, `blur(24px)`, lấp vùng khi thu nhỏ.
-
-
-
-\## 6. Hạn chế đã biết
-
-\- Zoom chỉ phóng theo tâm màn hình, không theo vị trí tay.
-
-\- Nét vẽ và trạng thái chỉ ở bộ nhớ, chưa lưu CSDL (F4/B3).
-
-\- Chưa có đếm ngược, chụp khung, ghép photo strip (F3).
-
-\- Cảnh báo ánh sáng chỉ là gợi ý, không chặn nhận diện.
-
-
-
-\## 7. Trạng thái mốc
-
-\- \[x] F1. Khởi tạo, webcam 2 lớp, E1/E2 UC01.1
-
-\- \[x] F2. HandLandmarker, ST1, cử chỉ chụp/zoom/vẽ, SF05
-
-\- \[ ] F3. Đếm ngược (SF01), chụp khung, photo strip 1/3/4 khung
-
-\- \[ ] F4. Chỉnh sửa, Undo/Redo
-
-\- \[ ] F5. Ghép API backend
-
-\- \[ ] F6. Đăng nhập, thư viện
-
-\- \[ ] F7. Dockerfile (Nginx) cho frontend
-
+# CONTEXT: Frontend (đặt tại `frontend/CONTEXT.md`)
+
+## 1. Môi trường và công nghệ
+- Build tool: Vite + React + TypeScript.
+- Canvas: `konva`, `react-konva` (2 lớp: lớp dưới webcam/ảnh, lớp trên nét vẽ/sticker/đếm ngược).
+- Nhận diện tay: `@mediapipe/tasks-vision` (HandLandmarker). Tệp WASM đặt ở `public/wasm/`, mô hình `hand_landmarker.task` ở `public/models/`.
+- Gọi API bằng `VITE_API_URL`. Để trống thì gọi cùng nguồn (`/api`, `/health`). Khi chạy dev đặt `VITE_API_URL=http://localhost:8000`.
+- Phông: Be Vietnam Pro (chữ giao diện), Bricolage Grotesque (số đếm ngược), cài qua `@fontsource`.
+
+## 2. Ràng buộc đã chốt
+- Giao diện 2 lớp: khung chụp chỉ lấy từ lớp dưới, số đếm ngược ở lớp trên.
+- Mọi cử chỉ (chụp, zoom, vẽ) đều có nút bấm thay thế. Máy trạng thái ST1 (Chờ, Giữ, Xác nhận, Nghỉ) chống nhiễu và chống chụp nhầm.
+- Mọi thao tác cắt, màu, xóa nền đều xem trước, xác nhận mới ghi vào lịch sử (Hoàn tác, Làm lại). Tọa độ nét vẽ quản lý bằng mảng state/ref; khi lưu ảnh gửi lên máy chủ dạng JSON.
+- Màn hình dành cho máy tính có webcam, Chrome hoặc Edge. Không có module thống kê hay ghi nhận lượt tải.
+- Khi áp khung ảnh: bỏ nền trắng và viền, ảnh khít mép, khung phủ lên toàn ảnh (`ghepPhotoStrip.ts`). Khung mặc định giữ viền trắng.
+
+## 3. Cấu trúc `src/`
+| Thư mục | Nội dung |
+|---|---|
+| `api/` | Gọi backend: `http.ts` (chung, có thời hạn chờ), `xacThuc`, `thuVien`, `thuVienMau`, `xuLyAnh`, `cauHinhCuChi`, `quanTri`, `quanTriMau`, `giamSat` |
+| `gesture/` | `nhanDienCuChi`, `nhanDienSoNgon`, `mayTrangThaiST1`, `cauHinhCuChi`, `ghepPhotoStrip` |
+| `hooks/` | `useWebcam`, `useCuChi`, `useChupAnh`, `useChinhSua`, `useKhungAnh`, `useThuVienMau`, `useCauHinhCuChi`, `useKiemTraAnhSang`, `useXuLyMayChu`, `useXacThuc` |
+| `chinhsua/` | Kiểu và hàm thao tác chỉnh sửa (`chinhSuaAnh.ts`) |
+| `components/` | `ManHinhHaiLop` (màn chụp và chỉnh sửa), `CanvasTuongTac`, `CameraNho`, `ThanhTaiKhoan`, `LopPhu`, `DangNhap`, `ThuVienCuaToi`, `NutLuuThuVien`, `TrangQuanTri` và các trang `QuanLyTaiKhoan`, `QuanLyThuVienMau`, `QuanLyCauHinhCuChi`, `GiamSatHeThong` |
+| `context/` | Phiên đăng nhập (`XacThucProvider`) |
+| `styles/` | `tokens.css` (màu, cỡ chữ, khoảng cách), `manhinh.css` (màn chụp), `phu.css` (tài khoản, lớp phủ, thư viện) |
+
+## 4. Giao diện (đã chốt)
+- Bố cục hai cột: trái là sân khấu (webcam) hoặc tờ giấy ảnh khi chỉnh sửa; phải là bàn công cụ (khung ảnh, bút, công cụ chỉnh sửa, xóa nền và làm nét, ảnh đã chụp trong phiên).
+- Sân khấu 960x540 co theo cửa sổ bằng `ResizeObserver` và `scale`; chữ HUD không co.
+- Dải mờ hai bên sân khấu cho biết vùng 4:3 sẽ được chụp.
+- Quy ước màu (trong `tokens.css`): đỏ chỉ dành cho nút chụp và đèn ghi; xanh lơ cho tay và cử chỉ; trắng giấy cho nút chính và nền ảnh; vàng cam cho cảnh báo.
+- Khi chỉnh sửa: camera nhỏ (khung xương, việc tay đang làm) dính ở đầu cột phải; thanh Xác nhận/Hủy dính ở đáy cột phải.
+- Hỗ trợ `prefers-reduced-motion`.
+
+## 5. Các mốc triển khai (Frontend)
+- [x] **F1. Khởi tạo:** React + Konva + MediaPipe, webcam.
+- [x] **F2. Nhận diện và cử chỉ:** điểm tay, máy trạng thái ST1.
+- [x] **F3. Canvas và photo booth:** 2 lớp Konva, vẽ nét, đếm ngược, chụp ảnh đơn và dải 3, 4 khung.
+- [x] **F4. Chỉnh sửa:** màu, cắt, xoay, vẽ, sticker, vùng cắt, Hoàn tác/Làm lại.
+- [x] **F5. Ghép API:** `/health`, `/api/remove-bg`, `/api/sharpen`, thời hạn chờ, báo lỗi tiếng Việt.
+- [x] **F6. Đăng nhập và thư viện:** đăng nhập, lưu và xem lại ảnh.
+- [x] **F7. Docker:** `frontend/Dockerfile` (build rồi Nginx), `nginx.conf` chuyển tiếp `/api` và `/health` sang backend.
+- [x] **F8. Trang quản trị:** Tài khoản, Thư viện mẫu, Cấu hình cử chỉ, Giám sát.
+- [x] **Thiết kế lại UI/UX:** tokens, màn chụp hai cột, tờ giấy ảnh, tài khoản, lớp phủ, thư viện.
+
+## 6. Docker
+- `frontend/Dockerfile` hai giai đoạn: `node:22-alpine` chạy `npm ci` và `npm run build` (gồm `tsc -b`), rồi `nginx:1.27-alpine` phục vụ `dist/`.
+- Build với `VITE_API_URL` rỗng. Nginx: chuyển tiếp `/api/` và `/health` tới `http://backend:8000`, `client_max_body_size 12m`, thời hạn chờ 120 s, trả `index.html` cho đường dẫn lạ, cache `/assets/`.
+- Truy cập: `http://localhost:8080` (cổng duy nhất mở ra ngoài).
+
+## 7. Việc còn lại / giới hạn đã biết
+- Đo FPS và độ chính xác cử chỉ trên máy có webcam thật, ghi vào báo cáo.
+- Gói JS lớn hơn 500 kB (chỉ cảnh báo của Vite, chưa tách gói).
+- Khi chụp dải nhiều khung, nét vẽ ở lớp trên được in vào mọi khung (cách nhận nét vẽ lúc chụp).
+- Nút Phóng +/− chưa có (chỉ có "Về cỡ gốc" và cử chỉ chụm).
