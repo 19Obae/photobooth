@@ -23,6 +23,14 @@ body.open #c{opacity:0;pointer-events:none;transition-delay:0s;transition-durati
 .wm{position:fixed;left:55px;top:calc(env(safe-area-inset-top,0px) + 22px);margin:0;z-index:3;font:700 25px/30px Arvo,serif;text-transform:none;white-space:nowrap}
 .tag{position:fixed;left:55px;bottom:calc(env(safe-area-inset-bottom,0px) + 33px);margin:0;color:var(--mut);z-index:3;pointer-events:none}
 .ctl{position:fixed;right:56px;top:calc(env(safe-area-inset-top,0px) + 18.5px);display:flex;gap:36px;z-index:3}
+.cta{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 16px);display:flex;align-items:center;gap:14px;z-index:3;transition:opacity .4s}
+.cta[hidden]{display:none}
+body.open .cta{opacity:0;pointer-events:none}
+#go{height:40px;padding:0 26px;white-space:nowrap;background:var(--ink);color:var(--bg);letter-spacing:.06em;transition:opacity .2s}
+#go:hover:not(:disabled){opacity:.85}
+#go:disabled{cursor:default}
+#sv{display:block;width:72px;height:72px;object-fit:contain;mix-blend-mode:multiply}
+:root[data-theme=dark] #sv{filter:invert(1) hue-rotate(180deg);mix-blend-mode:screen}
 .cap{position:fixed;right:54px;bottom:calc(env(safe-area-inset-bottom,0px) + 33px);display:flex;gap:22px;pointer-events:none;z-index:3}
 #ct{word-spacing:4px;font-variant-numeric:tabular-nums}
 .mk{display:inline-block;overflow:hidden;max-width:34vw;white-space:nowrap;text-overflow:ellipsis}
@@ -50,6 +58,7 @@ body.open #c{opacity:0;pointer-events:none;transition-delay:0s;transition-durati
  .wm{left:24px;top:calc(env(safe-area-inset-top,0px) + 18px)}
  .ctl{right:24px;top:calc(env(safe-area-inset-top,0px) + 21px);gap:24px}
  .cap{right:24px;bottom:calc(env(safe-area-inset-bottom,0px) + 24px);gap:16px}
+ .cta{bottom:calc(env(safe-area-inset-bottom,0px) + 64px)}
  .pw{left:50%;top:calc(env(safe-area-inset-top,0px) + 76px);transform:translateX(-50%)}
  #pi{height:max(120px,min(45vh,calc(100vh - 410px)))}
  .tx{inset:auto 24px calc(env(safe-area-inset-bottom,0px) + 68px) 24px;transform:none;display:flex;flex-direction:column;gap:14px}
@@ -59,7 +68,7 @@ body.open #c{opacity:0;pointer-events:none;transition-delay:0s;transition-durati
  #pt{font-size:24px;line-height:30px}
  .bk{left:24px;bottom:calc(env(safe-area-inset-bottom,0px) + 20px)}
 }
-@media (max-width:700px){.tag{display:none}}
+@media (max-width:1100px){.tag{display:none}}
 @media (max-width:560px){
  .wm{left:16px;top:calc(env(safe-area-inset-top,0px) + 12px);font-size:22px}
  .ctl{left:16px;right:16px;top:calc(env(safe-area-inset-top,0px) + 46px);gap:20px}
@@ -78,7 +87,8 @@ body.open #c{opacity:0;pointer-events:none;transition-delay:0s;transition-durati
 <canvas id="c" tabindex="0" aria-label="Một vòng ảnh in treo trên thanh ray, mỗi ảnh là một tính năng. Phím trái phải để xoay, Enter để mở ảnh phía trước."></canvas>
 <h1 class="wm">GESTURE BOOTH</h1>
 <p class="tag">Chụp và chỉnh sửa ảnh bằng cử chỉ ngón tay</p>
-<nav class="ctl"><button id="th">TỐI</button><button id="fr">XEM CHI TIẾT</button><button id="go" hidden>VÀO CHỤP</button></nav>
+<nav class="ctl"><button id="th">TỐI</button><button id="fr">XEM CHI TIẾT</button></nav>
+<div class="cta" id="cta" hidden><button id="go">VÀO CHỤP</button><video id="sv" src="shutter.mp4" muted playsinline preload="auto" aria-hidden="true"></video></div>
 <section class="pj" id="pj" inert>
  <div class="pw" id="pw"><div class="pf" id="pf"><img id="pi" alt=""></div></div>
  <div class="tx">
@@ -281,7 +291,19 @@ addEventListener('keydown',e=>{
 });
 $('pj').addEventListener('click',close);
 $('fr').addEventListener('click',()=>open(front()));
-if(/[?&]embed/.test(location.search)){$('go').hidden=false;$('go').addEventListener('click',()=>parent.postMessage('gb:enter',location.origin))}
+if(/[?&]embed/.test(location.search)){
+ const cta=$('cta'),v=$('sv'),go=$('go');let busy=false,done=false;cta.hidden=false;
+ // Vào app: chỉ gửi một lần
+ const enter=()=>{if(done)return;done=true;parent.postMessage('gb:enter',location.origin)};
+ go.addEventListener('click',()=>{
+  if(busy)return;busy=true;go.disabled=true;
+  if(rm.matches){enter();return}
+  v.currentTime=0;
+  const p=v.play();if(p&&p.catch)p.catch(enter);
+  v.addEventListener('ended',enter,{once:true});
+  setTimeout(enter,2500);
+ });
+}
 $('th').addEventListener('click',e=>{
  const go=()=>{root.dataset.theme=isDark()?'light':'dark';colors();draw()};
  if(!document.startViewTransition||rm.matches){go();return}
